@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
   Menu,
@@ -14,6 +15,10 @@ import {
   ChevronLeft,
 } from 'lucide-react';
 import { getThumbnailUrl } from '@/lib/imageUtils';
+import { buildBookSpreads, findSpreadIndexForPhoto } from '@/lib/bookSpreads';
+import { useOverlayHistory } from '@/lib/useOverlayHistory';
+import { useTheme } from '@/components/theme/ThemeProvider';
+import { SanLogo } from '@/components/ui/SanLogo';
 import { MenuDrawer } from '@/components/layout/MenuDrawer';
 import { BookGalleryStage, type FlipCommand } from './BookGalleryStage';
 
@@ -23,6 +28,10 @@ export interface GalleryPhoto {
   imageUrl: string;
   mediumUrl?: string;
   thumbUrl?: string;
+  blurUrl?: string;
+  width?: number;
+  height?: number;
+  orientation?: 'landscape' | 'portrait';
   kegiatan?: string;
   tanggal?: string;
   caption?: string;
@@ -35,17 +44,16 @@ interface HeroSlideshowProps {
   showBackButton?: boolean;
 }
 
-// Ubah ke true setelah file /public/logo-san.png tersedia
-const USE_SAN_LOGO_IMAGE = false;
-const SAN_LOGO_SRC = '/logo-san.png';
-
 export function HeroSlideshow({
   photos = [],
   albumTitle = 'SAN Chapter Tasikmalaya',
   albumLogo,
   showBackButton = true,
 }: HeroSlideshowProps) {
+  const router = useRouter();
   const shouldReduceMotion = useReducedMotion();
+  const { setWallpaperUrl, hasInternalHistory } = useTheme();
+
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'book' | 'grid'>('book');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -53,9 +61,29 @@ export function HeroSlideshow({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [flipCommand, setFlipCommand] = useState<FlipCommand | null>(null);
+  const [isDesktopSpread, setIsDesktopSpread] = useState(false);
+
   const cmdSeqRef = useRef(0);
   const progressBarRef = useRef<HTMLDivElement>(null);
   const scrubbingRef = useRef(false);
+
+  // History-aware overlays so Back (including Android Back) closes Lightbox -> Grid -> Search -> Menu cleanly first
+  const searchHistory = useOverlayHistory('search', searchOpen, () => setSearchOpen(false));
+  const gridHistory = useOverlayHistory('grid', viewMode === 'grid', () => {
+    setLightboxOpen(false);
+    setViewMode('book');
+  });
+  const lightboxHistory = useOverlayHistory('lightbox', lightboxOpen, () => setLightboxOpen(false));
+
+  useEffect(() => {
+    const mq = window.matchMedia(
+      '(min-width: 768px), (orientation: landscape) and (min-width: 560px)'
+    );
+    const update = () => setIsDesktopSpread(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
 
   const allItems = useMemo(
     () =>
@@ -79,7 +107,22 @@ export function HeroSlideshow({
   }, [allItems, searchQuery]);
 
   const safeIndex = items.length > 0 ? Math.min(currentIndex, items.length - 1) : 0;
-  const currentPhoto = items[safeIndex] || allItems[0];
+  const spreads = useMemo(() => buildBookSpreads(items), [items]);
+  const activeSpreadIdx = useMemo(
+    () => findSpreadIndexForPhoto(spreads, safeIndex),
+    [spreads, safeIndex]
+  );
+  const activeSpread = spreads[activeSpreadIdx];
+  const displayIndex = isDesktopSpread && activeSpread ? activeSpread.firstPhotoIndex : safeIndex;
+  const currentPhoto = items[displayIndex] || items[safeIndex] || allItems[0];
+
+  // Sync ultra-lightweight 40px wallpaper backdrop to the currently displayed photo
+  useEffect(() => {
+    const blurSrc = currentPhoto?.blurUrl || null;
+    if (blurSrc) {
+      setWallpaperUrl(blurSrc);
+    }
+  }, [currentPhoto?.blurUrl, setWallpaperUrl]);
 
   const triggerFlip = useCallback(
     (direction: 'next' | 'prev') => {
@@ -100,7 +143,12 @@ export function HeroSlideshow({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (drawerOpen) return;
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+        if (e.key === 'Escape' && searchOpen) {
+          searchHistory.closeWithHistory();
+        }
+        return;
+      }
 
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
@@ -109,13 +157,13 @@ export function HeroSlideshow({
         e.preventDefault();
         triggerFlip('next');
       } else if (e.key === 'Escape') {
-        if (lightboxOpen) setLightboxOpen(false);
-        else if (searchOpen) setSearchOpen(false);
+        if (lightboxOpen) lightboxHistory.closeWithHistory();
+        else if (searchOpen) searchHistory.closeWithHistory();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [drawerOpen, triggerFlip, lightboxOpen, searchOpen]);
+  }, [drawerOpen, triggerFlip, lightboxOpen, searchOpen, lightboxHistory, searchHistory]);
 
   const updateIndexFromClientX = useCallback(
     (clientX: number) => {
@@ -123,11 +171,30 @@ export function HeroSlideshow({
       if (!bar || items.length <= 1) return;
       const rect = bar.getBoundingClientRect();
       const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / Math.max(1, rect.width)));
-      const nextIdx = Math.round(ratio * (items.length - 1));
-      setCurrentIndex(nextIdx);
+
+      if (isDesktopSpread && spreads.length > 1) {
+        const spreadIdx = Math.round(ratio * (spreads.length - 1));
+        setCurrentIndex(spreads[spreadIdx]?.firstPhotoIndex ?? 0);
+      } else {
+        const nextIdx = Math.round(ratio * (items.length - 1));
+        setCurrentIndex(nextIdx);
+      }
     },
-    [items.length]
+    [items.length, isDesktopSpread, spreads]
   );
+
+  // Circular Back button on album top bar: step back in internal history if available, else go to Home (/)
+  const handleTopBack = useCallback(() => {
+    if (viewMode === 'grid') {
+      gridHistory.closeWithHistory();
+      return;
+    }
+    if (hasInternalHistory) {
+      router.back();
+    } else {
+      router.push('/');
+    }
+  }, [viewMode, gridHistory, hasInternalHistory, router]);
 
   const groupedItems = useMemo(() => {
     const groups: Record<string, Array<{ photo: GalleryPhoto; globalIndex: number }>> = {};
@@ -140,39 +207,17 @@ export function HeroSlideshow({
   }, [items, albumTitle]);
 
   const formatCounter = (num: number) => String(num).padStart(2, '0');
-  const progressPercent = items.length > 1 ? (safeIndex / (items.length - 1)) * 100 : 100;
+  const progressPercent = isDesktopSpread
+    ? spreads.length > 1
+      ? (activeSpreadIdx / (spreads.length - 1)) * 100
+      : 100
+    : items.length > 1
+    ? (safeIndex / (items.length - 1)) * 100
+    : 100;
 
   const lightboxTransition = shouldReduceMotion
     ? { duration: 0 }
     : { duration: 0.25, ease: [0.22, 1, 0.36, 1] as const };
-
-  const renderLogo = (sizeClass: string) =>
-    albumLogo ? (
-      <Image
-        src={albumLogo}
-        alt={`Logo ${albumTitle}`}
-        width={40}
-        height={40}
-        unoptimized
-        className={`${sizeClass} rounded-full object-cover border border-white/15 shrink-0`}
-      />
-    ) : USE_SAN_LOGO_IMAGE ? (
-      <Image
-        src={SAN_LOGO_SRC}
-        alt="Logo SAN Chapter Tasikmalaya"
-        width={40}
-        height={40}
-        unoptimized
-        className={`${sizeClass} rounded-full object-cover border border-white/15 shrink-0`}
-      />
-    ) : (
-      <div
-        aria-label="Logo SAN"
-        className={`${sizeClass} rounded-full bg-white/10 border border-white/20 flex items-center justify-center text-[11px] font-bold tracking-wider text-white shrink-0`}
-      >
-        SAN
-      </div>
-    );
 
   const isBookView = viewMode === 'book';
 
@@ -182,23 +227,28 @@ export function HeroSlideshow({
         isBookView ? 'h-[100dvh] overflow-hidden' : 'min-h-[100dvh] overflow-x-hidden'
       } flex flex-col justify-between relative select-none`}
     >
-      {/* 1. FLOATING TOP BAR — 2 tidy rows on mobile portrait, 1 centered row on desktop & landscape phone */}
+      {/* 1. FLOATING TOP BAR — 2 tidy rows on mobile portrait, 1 symmetric row on desktop & landscape phone */}
       <header className="gallery-header-safe relative z-30 shrink-0 w-full max-w-5xl mx-auto">
         {/* MOBILE PORTRAIT: 2-ROW TOP BAR */}
         <div className="gallery-header-portrait">
-          {/* Row 1: Back chevron (if album) + SAN Logo on left | Menu & Search (40px, 9px gap) on right */}
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 shrink-0">
               {showBackButton && (
-                <Link
-                  href="/"
-                  aria-label="Kembali ke Semua Album"
-                  className="w-10 h-10 rounded-full glass-circle-btn flex items-center justify-center text-slate-100 hover:text-white shrink-0"
+                <button
+                  type="button"
+                  onClick={handleTopBack}
+                  aria-label="Kembali"
+                  className="w-10 h-10 rounded-full glass-circle-btn flex items-center justify-center text-[var(--text-primary)] cursor-pointer shrink-0"
                 >
                   <ChevronLeft className="w-5 h-5" />
-                </Link>
+                </button>
               )}
-              {renderLogo('w-[38px] h-[38px]')}
+              <SanLogo
+                customSrc={albumLogo}
+                alt={albumLogo ? `Logo ${albumTitle}` : 'Logo SAN Chapter Tasikmalaya'}
+                sizeClass="w-[38px] h-[38px]"
+                sizePx={38}
+              />
             </div>
 
             <div className="flex items-center gap-[9px] shrink-0">
@@ -206,20 +256,23 @@ export function HeroSlideshow({
                 type="button"
                 onClick={() => setDrawerOpen(true)}
                 aria-label="Buka menu"
-                className="w-10 h-10 rounded-full glass-circle-btn flex items-center justify-center text-slate-100 hover:text-white cursor-pointer"
+                className="w-10 h-10 rounded-full glass-circle-btn flex items-center justify-center text-[var(--text-primary)] cursor-pointer"
               >
                 <Menu className="w-[18px] h-[18px]" />
               </button>
 
               <button
                 type="button"
-                onClick={() => setSearchOpen((prev) => !prev)}
+                onClick={() => {
+                  if (searchOpen) searchHistory.closeWithHistory();
+                  else setSearchOpen(true);
+                }}
                 aria-label="Cari foto"
                 aria-expanded={searchOpen}
                 className={`w-10 h-10 rounded-full flex items-center justify-center cursor-pointer ${
                   searchOpen || searchQuery
                     ? 'glass-pill-active'
-                    : 'glass-circle-btn text-slate-100 hover:text-white'
+                    : 'glass-circle-btn text-[var(--text-primary)]'
                 }`}
               >
                 <Search className="w-[17px] h-[17px]" />
@@ -227,12 +280,11 @@ export function HeroSlideshow({
             </div>
           </div>
 
-          {/* Row 2: Strictly screen-centered Title (16px, single-line ellipsis) + dynamic photo count */}
           <div className="w-full text-center mt-1.5 px-1">
-            <h1 className="font-semibold text-[16px] leading-snug text-white whitespace-nowrap truncate tracking-tight">
+            <h1 className="font-semibold text-[16px] leading-snug text-[var(--text-primary)] whitespace-nowrap truncate tracking-tight">
               {albumTitle}
             </h1>
-            <p className="text-[11px] leading-tight text-slate-400 font-medium mt-0.5">
+            <p className="text-[11px] leading-tight text-[var(--text-muted)] font-medium mt-0.5">
               {items.length} Foto
             </p>
           </div>
@@ -240,50 +292,56 @@ export function HeroSlideshow({
 
         {/* DESKTOP & LANDSCAPE PHONE: 1-ROW SYMMETRIC TOP BAR */}
         <div className="gallery-header-wide">
-          {/* Left: Back button + SAN/Album Logo */}
           <div className="justify-self-start flex items-center gap-2 shrink-0">
             {showBackButton && (
-              <Link
-                href="/"
-                aria-label="Kembali ke Semua Album"
-                className="w-10 h-10 rounded-full glass-circle-btn flex items-center justify-center text-slate-100 hover:text-white shrink-0"
+              <button
+                type="button"
+                onClick={handleTopBack}
+                aria-label="Kembali"
+                className="w-10 h-10 rounded-full glass-circle-btn flex items-center justify-center text-[var(--text-primary)] cursor-pointer shrink-0"
               >
                 <ChevronLeft className="w-5 h-5" />
-              </Link>
+              </button>
             )}
-            {renderLogo('w-10 h-10')}
+            <SanLogo
+              customSrc={albumLogo}
+              alt={albumLogo ? `Logo ${albumTitle}` : 'Logo SAN Chapter Tasikmalaya'}
+              sizeClass="w-10 h-10"
+              sizePx={40}
+            />
           </div>
 
-          {/* Center: Screen-centered Album Title + Photo Count */}
           <div className="justify-self-center w-full min-w-0 text-center">
-            <h1 className="font-semibold text-sm md:text-base leading-tight text-white whitespace-nowrap truncate tracking-tight">
+            <h1 className="font-semibold text-sm md:text-base leading-tight text-[var(--text-primary)] whitespace-nowrap truncate tracking-tight">
               {albumTitle}
             </h1>
-            <p className="text-[11px] md:text-xs leading-tight text-slate-400 font-medium mt-0.5">
+            <p className="text-[11px] md:text-xs leading-tight text-[var(--text-muted)] font-medium mt-0.5">
               {items.length} Foto
             </p>
           </div>
 
-          {/* Right: Menu & Search circular glass buttons */}
           <div className="justify-self-end flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Buka menu"
-              className="w-10 h-10 rounded-full glass-circle-btn flex items-center justify-center text-slate-100 hover:text-white cursor-pointer"
+              className="w-10 h-10 rounded-full glass-circle-btn flex items-center justify-center text-[var(--text-primary)] cursor-pointer"
             >
               <Menu className="w-[18px] h-[18px]" />
             </button>
 
             <button
               type="button"
-              onClick={() => setSearchOpen((prev) => !prev)}
+              onClick={() => {
+                if (searchOpen) searchHistory.closeWithHistory();
+                else setSearchOpen(true);
+              }}
               aria-label="Cari foto"
               aria-expanded={searchOpen}
               className={`w-10 h-10 rounded-full flex items-center justify-center cursor-pointer ${
                 searchOpen || searchQuery
                   ? 'glass-pill-active'
-                  : 'glass-circle-btn text-slate-100 hover:text-white'
+                  : 'glass-circle-btn text-[var(--text-primary)]'
               }`}
             >
               <Search className="w-[17px] h-[17px]" />
@@ -291,11 +349,11 @@ export function HeroSlideshow({
           </div>
         </div>
 
-        {/* Collapsible Minimal Search Input (floats over content without shifting layout height) */}
+        {/* Collapsible Minimal Search Input */}
         {searchOpen && (
-          <div className="absolute left-4 right-4 top-full mt-1.5 z-40">
+          <div className="absolute left-4 right-4 top-full mt-1.5 z-40 overlay-fade-in">
             <div className="glass-panel max-w-sm mx-auto rounded-full px-4 py-2 flex items-center gap-2">
-              <Search className="w-4 h-4 text-slate-400 shrink-0" />
+              <Search className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
               <input
                 type="search"
                 value={searchQuery}
@@ -305,40 +363,48 @@ export function HeroSlideshow({
                 }}
                 placeholder="Cari foto di album ini..."
                 autoFocus
-                className="w-full bg-transparent text-sm text-white placeholder:text-slate-400 focus:outline-none"
+                className="w-full bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="Bersihkan pencarian"
-                  className="text-xs text-slate-400 hover:text-white px-1.5"
+                  className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] px-1.5 cursor-pointer"
                 >
                   Reset
                 </button>
               )}
+              <button
+                type="button"
+                onClick={searchHistory.closeWithHistory}
+                aria-label="Tutup pencarian"
+                className="text-[var(--text-muted)] hover:text-[var(--text-primary)] p-0.5 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
           </div>
         )}
       </header>
 
-      {/* 2. CENTER: 3D OPEN-BOOK JOURNAL (positioned slightly above vertical center ~45%) + PROGRESS RIGHT BELOW */}
+      {/* 2. CENTER: 3D OPEN-BOOK JOURNAL (positioned around ~45-47% content height) + PROGRESS RIGHT BELOW */}
       {items.length === 0 ? (
         <div className="flex-1 min-h-0 flex items-center justify-center p-6">
           <div className="text-center max-w-xs space-y-3">
-            <p className="text-sm font-medium text-white">Foto tidak ditemukan</p>
+            <p className="text-sm font-medium text-[var(--text-primary)]">Foto tidak ditemukan</p>
             {searchQuery ? (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="min-h-[44px] px-5 py-2 rounded-full glass-circle-btn text-xs font-medium text-white cursor-pointer"
+                className="min-h-[44px] px-5 py-2 rounded-full glass-circle-btn text-xs font-medium text-[var(--text-primary)] cursor-pointer"
               >
                 Tampilkan Semua Foto
               </button>
             ) : (
               <Link
                 href="/"
-                className="inline-flex items-center min-h-[44px] px-5 py-2 rounded-full glass-circle-btn text-xs font-medium text-white"
+                className="inline-flex items-center min-h-[44px] px-5 py-2 rounded-full glass-circle-btn text-xs font-medium text-[var(--text-primary)]"
               >
                 Kembali ke Semua Album
               </Link>
@@ -347,8 +413,8 @@ export function HeroSlideshow({
         </div>
       ) : viewMode === 'book' ? (
         <div className="flex-1 min-h-0 flex flex-col items-center w-full">
-          {/* Slightly smaller top flex spacer than bottom so the book sits visually around ~45% of content height */}
-          <div className="flex-[0.75] min-h-[8px]" aria-hidden="true" />
+          {/* Balanced vertical spacers placing the book at ~45-47% of content height */}
+          <div className="flex-[0.88] min-h-[8px]" aria-hidden="true" />
 
           <div className="w-full flex flex-col items-center shrink-0">
             <BookGalleryStage
@@ -358,10 +424,10 @@ export function HeroSlideshow({
               flipCommand={flipCommand}
             />
 
-            {/* Counter + Thin Draggable Progress Line (20-24px below book/shadow, 55-60% width, >=32px vertical hit area) */}
+            {/* Counter + Thin Draggable Progress Line (~22px below book/shadow, 58% width, 34px touch height) */}
             <div className="gallery-progress-gap relative z-20 flex flex-col items-center">
-              <span className="text-[11px] font-mono tracking-wider text-white/75 leading-none">
-                {formatCounter(safeIndex + 1)} / {formatCounter(items.length)}
+              <span className="text-[11px] font-mono tracking-wider text-[var(--text-secondary)] leading-none">
+                {formatCounter(displayIndex + 1)} / {formatCounter(items.length)}
               </span>
 
               <div
@@ -371,7 +437,7 @@ export function HeroSlideshow({
                 aria-label="Progres halaman galeri"
                 aria-valuemin={1}
                 aria-valuemax={items.length}
-                aria-valuenow={safeIndex + 1}
+                aria-valuenow={displayIndex + 1}
                 onKeyDown={(e) => {
                   if (e.key === 'ArrowLeft') triggerFlip('prev');
                   else if (e.key === 'ArrowRight') triggerFlip('next');
@@ -400,9 +466,12 @@ export function HeroSlideshow({
                 }}
                 className="w-[58vw] max-w-[260px] min-h-[34px] h-[34px] flex items-center cursor-pointer touch-none"
               >
-                <div className="w-full h-[2.5px] rounded-full bg-white/15 overflow-hidden">
+                <div
+                  className="w-full h-[2.5px] rounded-full overflow-hidden"
+                  style={{ backgroundColor: 'var(--progress-track)' }}
+                >
                   <div
-                    className="h-full bg-orange-400/90 rounded-full"
+                    className="h-full bg-orange-500 rounded-full"
                     style={{ width: `${Math.max(4, progressPercent)}%` }}
                   />
                 </div>
@@ -417,24 +486,24 @@ export function HeroSlideshow({
           <div className="flex items-center justify-between">
             <button
               type="button"
-              onClick={() => setViewMode('book')}
-              className="min-h-[44px] px-4 rounded-full glass-circle-btn inline-flex items-center gap-2 text-xs font-medium text-slate-200 hover:text-white cursor-pointer"
+              onClick={gridHistory.closeWithHistory}
+              className="min-h-[44px] px-4 rounded-full glass-circle-btn inline-flex items-center gap-2 text-xs font-medium text-[var(--text-primary)] cursor-pointer"
             >
-              <ArrowLeft className="w-4 h-4 text-orange-400" />
-              <span>Kembali ke Buku</span>
+              <ArrowLeft className="w-4 h-4 text-orange-500" />
+              <span>Tampilan Buku</span>
             </button>
           </div>
 
           {groupedItems.map(([kegiatanName, groupPhotos]) => (
             <section key={kegiatanName} className="space-y-3">
-              <div className="flex items-center justify-between border-b border-white/10 pb-2">
+              <div className="flex items-center justify-between border-b border-[var(--divider)] pb-2">
                 <div className="flex items-center gap-2">
-                  <FolderOpen className="w-4 h-4 text-orange-400 shrink-0" />
-                  <h2 className="font-semibold text-sm sm:text-base text-white">
+                  <FolderOpen className="w-4 h-4 text-orange-500 shrink-0" />
+                  <h2 className="font-semibold text-sm sm:text-base text-[var(--text-primary)]">
                     {kegiatanName}
                   </h2>
                 </div>
-                <span className="text-xs text-slate-400">{groupPhotos.length} Foto</span>
+                <span className="text-xs text-[var(--text-muted)]">{groupPhotos.length} Foto</span>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
@@ -446,7 +515,7 @@ export function HeroSlideshow({
                       setCurrentIndex(globalIndex);
                       setLightboxOpen(true);
                     }}
-                    className="relative aspect-[3/4] rounded-[16px] overflow-hidden border border-white/10 bg-slate-900 text-left cursor-pointer"
+                    className="relative aspect-[3/4] rounded-[16px] overflow-hidden border border-[var(--glass-border)] bg-[var(--blank-page-bg)] text-left cursor-pointer"
                   >
                     <Image
                       src={photo.thumbUrl || getThumbnailUrl(photo.imageUrl)}
@@ -472,23 +541,27 @@ export function HeroSlideshow({
 
       {/* 3. BOTTOM BRAND LINE (pinned cleanly with env(safe-area-inset-bottom)) */}
       <footer className="gallery-footer-safe relative z-20 shrink-0 w-full pt-1 flex justify-center">
-        <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.26em] text-white/60 whitespace-nowrap font-medium">
+        <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.26em] text-[var(--text-subtle)] whitespace-nowrap font-medium">
           SENYUM ANAK NUSANTARA
         </p>
       </footer>
 
-      {/* 4. GLASS MENU DRAWER */}
+      {/* 4. FULL-SCREEN / SIDE-PANEL GLASS MENU DRAWER */}
       <MenuDrawer
         isOpen={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         viewMode={viewMode}
         onSelectViewMode={(mode) => {
-          setViewMode(mode);
-          setLightboxOpen(false);
+          if (mode === 'book') {
+            gridHistory.closeWithHistory();
+          } else {
+            setLightboxOpen(false);
+            setViewMode('grid');
+          }
         }}
       />
 
-      {/* 5. LIGHTBOX FULLSCREEN (Grid View) */}
+      {/* 5. LIGHTBOX FULLSCREEN (Grid View, theme-adapted + history-aware Back) */}
       <AnimatePresence>
         {lightboxOpen && currentPhoto && (
           <motion.div
@@ -496,22 +569,25 @@ export function HeroSlideshow({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={lightboxTransition}
-            style={{ willChange: 'opacity' }}
-            className="fixed inset-0 z-50 bg-black/92 flex flex-col justify-between p-4 sm:p-6"
-            onClick={() => setLightboxOpen(false)}
+            style={{ willChange: 'opacity', backgroundColor: 'var(--lightbox-bg)' }}
+            className="fixed inset-0 z-50 flex flex-col justify-between p-4 sm:p-6"
+            onClick={lightboxHistory.closeWithHistory}
             role="dialog"
             aria-modal="true"
             aria-label={currentPhoto.title}
           >
-            <div className="max-w-4xl w-full mx-auto flex items-center justify-between gap-3">
-              <span className="text-xs font-mono text-white/70">
+            <div
+              className="max-w-4xl w-full mx-auto flex items-center justify-between gap-3"
+              style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+            >
+              <span className="text-xs font-mono text-[var(--text-secondary)]">
                 {formatCounter(safeIndex + 1)} / {formatCounter(items.length)}
               </span>
               <button
                 type="button"
-                onClick={() => setLightboxOpen(false)}
+                onClick={lightboxHistory.closeWithHistory}
                 aria-label="Tutup foto"
-                className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full glass-circle-btn flex items-center justify-center text-white cursor-pointer"
+                className="w-10 h-10 rounded-full glass-circle-btn flex items-center justify-center text-[var(--text-primary)] cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -529,20 +605,21 @@ export function HeroSlideshow({
               <Image
                 src={currentPhoto.imageUrl}
                 alt={currentPhoto.title}
-                width={1200}
-                height={1600}
+                width={currentPhoto.width || 1200}
+                height={currentPhoto.height || 1600}
                 unoptimized={currentPhoto.imageUrl.startsWith('/images/')}
                 quality={80}
                 sizes="(max-width: 1024px) 95vw, 850px"
-                className="max-h-[72vh] w-auto h-auto object-contain rounded-2xl"
+                className="max-h-[72dvh] w-auto h-auto object-contain rounded-2xl"
               />
             </motion.div>
 
             <div
               className="max-w-xl w-full mx-auto text-center space-y-1 pb-2"
+              style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 8px)' }}
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-center gap-2 text-xs text-orange-400 font-medium">
+              <div className="flex items-center justify-center gap-2 text-xs text-orange-500 font-medium">
                 <span>{currentPhoto.kegiatan}</span>
                 <span>•</span>
                 <span className="inline-flex items-center gap-1">
@@ -551,7 +628,7 @@ export function HeroSlideshow({
                 </span>
               </div>
               {currentPhoto.caption && (
-                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
                   {currentPhoto.caption}
                 </p>
               )}

@@ -1,6 +1,10 @@
+import fs from 'fs';
+import path from 'path';
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { Navbar } from '@/components/layout/Navbar';
+import { ThemeProvider } from '@/components/theme/ThemeProvider';
+import { getAlbumsIndex } from '@/data/albums';
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -25,18 +29,30 @@ export const metadata: Metadata = {
   },
 };
 
+// Runs synchronously before first paint to prevent theme flicker
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('san-theme');if(t!=='wallpaper'&&t!=='dark'&&t!=='light'){t='wallpaper';}document.documentElement.setAttribute('data-theme',t);document.documentElement.style.colorScheme=t==='light'?'light':'dark';}catch(e){document.documentElement.setAttribute('data-theme','wallpaper');}})();`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const hasSanLogo = fs.existsSync(path.join(process.cwd(), 'public', 'logo-san.png'));
+  const albums = getAlbumsIndex();
+  const defaultWallpaperUrl = albums[0]?.coverBlur || null;
+
   return (
-    <html lang="id" className="dark">
-      <body className="min-h-screen flex flex-col font-sans antialiased selection:bg-orange-500 selection:text-slate-950">
-        <Navbar />
-        <main className="flex-1 w-full">
-          {children}
-        </main>
+    <html lang="id" data-theme="wallpaper" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="min-h-[100dvh] flex flex-col font-sans antialiased selection:bg-orange-500 selection:text-slate-950">
+        <ThemeProvider defaultWallpaperUrl={defaultWallpaperUrl} hasSanLogo={hasSanLogo}>
+          <Navbar />
+          <main className="flex-1 w-full">
+            {children}
+          </main>
+        </ThemeProvider>
       </body>
     </html>
   );

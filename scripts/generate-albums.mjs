@@ -12,6 +12,7 @@ const GENERATED_DIR = path.join(ROOT_DIR, 'src', 'data', 'generated');
 
 const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.avif', '.heic', '.heif']);
 const LOGO_EXTENSIONS = new Set(['.png', '.webp', '.jpg', '.jpeg', '.svg', '.avif']);
+const IGNORED_NAME_PATTERNS = [/^screenshot/i, /^screen\s*shot/i, /^\./];
 const CONCURRENCY = 6;
 
 /**
@@ -23,7 +24,6 @@ function loadAlbumConfigs() {
   if (!match || !match[1]) {
     throw new Error('Tidak dapat menemukan export const ALBUM_CONFIGS di src/data/albums.ts');
   }
-  // Safely evaluate the array literal from our own config file
   const evaluator = new Function(`"use strict"; return (${match[1]});`);
   const configs = evaluator();
   if (!Array.isArray(configs)) {
@@ -39,6 +39,10 @@ function naturalSort(a, b) {
 function normalizeFolderUrl(folder) {
   const clean = folder.replace(/\\/g, '/').replace(/\/+$/, '');
   return clean.startsWith('/') ? clean : `/${clean}`;
+}
+
+function isIgnoredNonAlbumFile(fileName) {
+  return IGNORED_NAME_PATTERNS.some((rx) => rx.test(fileName));
 }
 
 async function runWithConcurrency(items, limit, worker) {
@@ -57,39 +61,62 @@ async function runWithConcurrency(items, limit, worker) {
   return results;
 }
 
-async function ensureOptimizedPair(inputPath, thumbPath, mediumPath) {
+async function ensureOptimizedAssets(inputPath, thumbPath, mediumPath, blurPath) {
   const srcStat = fs.statSync(inputPath);
   const thumbExists = fs.existsSync(thumbPath) && fs.statSync(thumbPath).mtimeMs >= srcStat.mtimeMs;
   const mediumExists = fs.existsSync(mediumPath) && fs.statSync(mediumPath).mtimeMs >= srcStat.mtimeMs;
+  const blurExists = fs.existsSync(blurPath) && fs.statSync(blurPath).mtimeMs >= srcStat.mtimeMs;
 
-  if (thumbExists && mediumExists) {
-    return { status: 'cached' };
-  }
+  let generated = false;
 
   try {
-    const inputBuf = fs.readFileSync(inputPath);
+    if (!thumbExists || !mediumExists) {
+      const inputBuf = fs.readFileSync(inputPath);
 
-    if (!thumbExists) {
-      await sharp(inputBuf)
-        .rotate()
-        .resize({ width: 400, height: 400, fit: 'inside', withoutEnlargement: true })
-        .webp({ quality: 78, effort: 4 })
-        .toFile(thumbPath);
+      if (!thumbExists) {
+        await sharp(inputBuf)
+          .rotate()
+          .resize({ width: 400, height: 400, fit: 'inside', withoutEnlargement: true })
+          .webp({ quality: 78, effort: 4 })
+          .toFile(thumbPath);
+        generated = true;
+      }
+
+      if (!mediumExists) {
+        await sharp(inputBuf)
+          .rotate()
+          .resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true })
+          .webp({ quality: 80, effort: 4 })
+          .toFile(mediumPath);
+        generated = true;
+      }
     }
 
-    if (!mediumExists) {
-      await sharp(inputBuf)
-        .rotate()
-        .resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true })
-        .webp({ quality: 80, effort: 4 })
-        .toFile(mediumPath);
+    // Generate tiny ~40px pre-softened WebP for ultra-lightweight Wallpaper theme (~400-700 bytes, zero CSS blur filter!)
+    if (!blurExists) {
+      const blurSource = fs.existsSync(thumbPath) ? thumbPath : mediumPath;
+      await sharp(blurSource)
+        .resize({ width: 40, height: 40, fit: 'inside', withoutEnlargement: true })
+        .blur(1.2)
+        .webp({ quality: 55, effort: 4 })
+        .toFile(blurPath);
+      generated = true;
     }
 
-    return { status: 'generated' };
+    // Read post-EXIF-rotation natural dimensions from medium WebP
+    const meta = await sharp(mediumPath).metadata();
+    const width = meta.width || 1200;
+    const height = meta.height || 1600;
+
+    return {
+      status: generated ? 'generated' : 'cached',
+      width,
+      height,
+    };
   } catch (err) {
-    // Clean up any partial file on failure (e.g. HEVC .HEIC without host codec)
     if (!thumbExists && fs.existsSync(thumbPath)) fs.unlinkSync(thumbPath);
     if (!mediumExists && fs.existsSync(mediumPath)) fs.unlinkSync(mediumPath);
+    if (!blurExists && fs.existsSync(blurPath)) fs.unlinkSync(blurPath);
     return { status: 'skipped', reason: err?.message || String(err) };
   }
 }
@@ -99,6 +126,7 @@ async function processAlbum(config) {
   const absFolder = path.join(PUBLIC_DIR, folderUrl.replace(/^\//, ''));
   const thumbsDir = path.join(absFolder, 'thumbs');
   const mediumDir = path.join(absFolder, 'medium');
+  const blurDir = path.join(absFolder, 'blur');
 
   if (!fs.existsSync(absFolder)) {
     console.warn(`[albums] Folder tidak ditemukan untuk "${config.slug}": ${absFolder}`);
@@ -118,6 +146,7 @@ async function processAlbum(config) {
 
   fs.mkdirSync(thumbsDir, { recursive: true });
   fs.mkdirSync(mediumDir, { recursive: true });
+  fs.mkdirSync(blurDir, { recursive: true });
 
   const entries = fs.readdirSync(absFolder, { withFileTypes: true });
   const files = entries.filter((e) => e.isFile()).map((e) => e.name);
@@ -127,6 +156,7 @@ async function processAlbum(config) {
   if (!detectedLogo) {
     const logoCandidate = files
       .filter((name) => {
+        if (isIgnoredNonAlbumFile(name)) return false;
         const ext = path.extname(name).toLowerCase();
         return LOGO_EXTENSIONS.has(ext) && /logo/i.test(path.parse(name).name);
       })
@@ -139,9 +169,10 @@ async function processAlbum(config) {
 
   const includeRegex = config.includePattern ? new RegExp(config.includePattern, 'i') : null;
 
-  // Filter album photos (ignore logo files, ignore non-images, ignore subfolders)
+  // Filter album photos (ignore Screenshot*.png, ignore logo files, ignore non-images, ignore subfolders)
   const photoFiles = files
     .filter((name) => {
+      if (isIgnoredNonAlbumFile(name)) return false;
       const ext = path.extname(name).toLowerCase();
       if (!IMAGE_EXTENSIONS.has(ext)) return false;
       if (/logo/i.test(path.parse(name).name)) return false;
@@ -159,12 +190,12 @@ async function processAlbum(config) {
     const processed = await runWithConcurrency(photoFiles, CONCURRENCY, async (fileName) => {
       const baseName = path.parse(fileName).name;
       const inputPath = path.join(absFolder, fileName);
-      const thumbFile = `${baseName}.webp`;
-      const mediumFile = `${baseName}.webp`;
-      const thumbPath = path.join(thumbsDir, thumbFile);
-      const mediumPath = path.join(mediumDir, mediumFile);
+      const webpName = `${baseName}.webp`;
+      const thumbPath = path.join(thumbsDir, webpName);
+      const mediumPath = path.join(mediumDir, webpName);
+      const blurPath = path.join(blurDir, webpName);
 
-      const res = await ensureOptimizedPair(inputPath, thumbPath, mediumPath);
+      const res = await ensureOptimizedAssets(inputPath, thumbPath, mediumPath, blurPath);
       if (res.status === 'skipped') {
         skippedFiles.push({ fileName, reason: res.reason });
         return null;
@@ -173,9 +204,9 @@ async function processAlbum(config) {
       if (res.status === 'generated') generatedCount++;
       else cachedCount++;
 
-      const thumbUrl = `${folderUrl}/thumbs/${thumbFile}`;
-      const mediumUrl = `${folderUrl}/medium/${mediumFile}`;
-      // Use existing root .webp if original is already .webp (Album 1), else serve optimized medium WebP
+      const thumbUrl = `${folderUrl}/thumbs/${webpName}`;
+      const mediumUrl = `${folderUrl}/medium/${webpName}`;
+      const blurUrl = `${folderUrl}/blur/${webpName}`;
       const srcUrl = path.extname(fileName).toLowerCase() === '.webp' ? `${folderUrl}/${fileName}` : mediumUrl;
 
       return {
@@ -184,36 +215,65 @@ async function processAlbum(config) {
         src: srcUrl,
         medium: mediumUrl,
         thumb: thumbUrl,
+        blur: blurUrl,
+        width: res.width,
+        height: res.height,
+        orientation: res.width > res.height ? 'landscape' : 'portrait',
       };
     });
 
     validItems = processed.filter(Boolean);
   } else if (fs.existsSync(mediumDir)) {
-    // Fallback for CI/Vercel builds where raw camera originals are gitignored and only optimized medium/ & thumbs/ exist
+    // Fallback for CI/Vercel builds where raw camera originals are gitignored and only medium/thumbs/blur exist
     const mediumFiles = fs
       .readdirSync(mediumDir, { withFileTypes: true })
-      .filter((e) => e.isFile() && /\.webp$/i.test(e.name))
+      .filter((e) => e.isFile() && /\.webp$/i.test(e.name) && !isIgnoredNonAlbumFile(e.name))
       .map((e) => e.name)
       .filter((name) => !includeRegex || includeRegex.test(name))
       .sort(naturalSort);
 
-    cachedCount = mediumFiles.length;
-    validItems = mediumFiles.map((fileName) => {
+    const processed = await runWithConcurrency(mediumFiles, CONCURRENCY, async (fileName) => {
       const baseName = path.parse(fileName).name;
+      const mediumPath = path.join(mediumDir, fileName);
+      const thumbPath = path.join(thumbsDir, fileName);
+      const blurPath = path.join(blurDir, fileName);
+
+      if (!fs.existsSync(blurPath)) {
+        const blurSource = fs.existsSync(thumbPath) ? thumbPath : mediumPath;
+        await sharp(blurSource)
+          .resize({ width: 40, height: 40, fit: 'inside', withoutEnlargement: true })
+          .blur(1.2)
+          .webp({ quality: 55, effort: 4 })
+          .toFile(blurPath);
+        generatedCount++;
+      } else {
+        cachedCount++;
+      }
+
+      const meta = await sharp(mediumPath).metadata();
+      const width = meta.width || 1200;
+      const height = meta.height || 1600;
       const mediumUrl = `${folderUrl}/medium/${fileName}`;
-      const thumbExists = fs.existsSync(path.join(thumbsDir, fileName));
-      const thumbUrl = thumbExists ? `${folderUrl}/thumbs/${fileName}` : mediumUrl;
+      const thumbUrl = fs.existsSync(thumbPath) ? `${folderUrl}/thumbs/${fileName}` : mediumUrl;
+      const blurUrl = `${folderUrl}/blur/${fileName}`;
+
       return {
         fileName,
         baseName,
         src: mediumUrl,
         medium: mediumUrl,
         thumb: thumbUrl,
+        blur: blurUrl,
+        width,
+        height,
+        orientation: width > height ? 'landscape' : 'portrait',
       };
     });
+
+    validItems = processed.filter(Boolean);
   }
 
-  // Deduplicate by baseName if both foo.jpg and foo.webp existed
+  // Deduplicate by baseName
   const seenBase = new Set();
   const uniqueItems = [];
   for (const item of validItems) {
@@ -230,6 +290,10 @@ async function processAlbum(config) {
     src: item.src,
     medium: item.medium,
     thumb: item.thumb,
+    blur: item.blur,
+    width: item.width,
+    height: item.height,
+    orientation: item.orientation,
     kegiatan: config.judul,
     tanggal: config.tanggal,
     caption: `Dokumentasi ${config.judul} — SAN Chapter Tasikmalaya.`,
@@ -237,6 +301,8 @@ async function processAlbum(config) {
 
   // Resolve coverPhotos (manual override or default first 3 thumbnails)
   let coverPhotos = [];
+  let coverBlur = photos[0]?.blur;
+
   if (Array.isArray(config.coverPhotos) && config.coverPhotos.length > 0) {
     for (const ref of config.coverPhotos.slice(0, 3)) {
       if (ref.startsWith('/')) {
@@ -246,7 +312,10 @@ async function processAlbum(config) {
         const found = photos.find(
           (p) => p.fileName.toLowerCase() === ref.toLowerCase() || path.parse(p.fileName).name.toLowerCase() === refBase
         );
-        if (found) coverPhotos.push(found.thumb);
+        if (found) {
+          if (coverPhotos.length === 0) coverBlur = found.blur;
+          coverPhotos.push(found.thumb);
+        }
       }
     }
   }
@@ -257,8 +326,11 @@ async function processAlbum(config) {
     }
   }
 
+  const landscapeCount = photos.filter((p) => p.orientation === 'landscape').length;
+  const portraitCount = photos.length - landscapeCount;
+
   console.log(
-    `[albums] ${config.slug}: ${photos.length} foto (${generatedCount} baru dioptimasi, ${cachedCount} dari cache${
+    `[albums] ${config.slug}: ${photos.length} foto (${landscapeCount} landscape, ${portraitCount} portrait | ${generatedCount} baru, ${cachedCount} cache${
       skippedFiles.length > 0 ? `, ${skippedFiles.length} dilewati` : ''
     })${detectedLogo ? ` | logo: ${detectedLogo}` : ''}`
   );
@@ -277,6 +349,7 @@ async function processAlbum(config) {
     tanggal: config.tanggal,
     folder: folderUrl,
     ...(detectedLogo ? { logo: detectedLogo } : {}),
+    ...(coverBlur ? { coverBlur } : {}),
     photoCount: photos.length,
     coverPhotos,
   };

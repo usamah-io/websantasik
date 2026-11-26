@@ -41,9 +41,14 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# Raw high-res camera originals in foto-san26 (keep optimized thumbs/ & medium/ WebPs and any logo file)
+# Raw high-res camera originals in foto-san26 (keep optimized thumbs/, medium/, blur/ WebPs and any logo file)
 /public/images/foto-san26/*
 !/public/images/foto-san26/thumbs/
 !/public/images/foto-san26/medium/
+!/public/images/foto-san26/blur/
 !/public/images/foto-san26/*logo*
 !/public/images/foto-san26/*LOGO*
+
+# Ignore accidental ad-hoc screenshots placed in /public/images
+/public/images/Screenshot*
+/public/images/screenshot*

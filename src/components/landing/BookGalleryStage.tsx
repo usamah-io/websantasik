@@ -14,6 +14,14 @@ import {
   preloadAndDecodeBatch,
   waitForDecoded,
 } from '@/lib/imagePreload';
+import {
+  buildBookSpreads,
+  findSpreadIndexForPhoto,
+  getPhotoAspectRatio,
+  getSpreadPhotos,
+  isLandscapePhoto,
+  type BookSpread,
+} from '@/lib/bookSpreads';
 import type { GalleryPhoto } from './HeroSlideshow';
 
 export interface FlipCommand {
@@ -28,12 +36,6 @@ interface BookGalleryStageProps {
   flipCommand: FlipCommand | null;
 }
 
-/**
- * Unified flip descriptor used identically for forward ('next') and backward ('prev') flips.
- * - sheetIdx: persistent physical sheet key being rotated.
- * - fromDeg -> toDeg: exact start and end rotateY angles.
- * - targetIndex: committed ONLY in onComplete after flip finishes.
- */
 interface ActiveFlip {
   sheetIdx: number;
   direction: 'next' | 'prev';
@@ -44,23 +46,47 @@ interface ActiveFlip {
 
 const FLIP_EASE = [0.42, 0, 0.22, 1] as const;
 
-// Subtle static ambient tints behind the book (pure CSS radial gradient, opacity crossfade only)
 const AMBIENT_GLOW_PALETTE = [
-  'rgba(249, 115, 22, 0.14)', // warm amber-orange
-  'rgba(56, 189, 248, 0.12)', // calm sky navy
-  'rgba(244, 114, 182, 0.11)', // soft rose warm
-  'rgba(52, 211, 153, 0.11)', // muted emerald
+  'rgba(249, 115, 22, 0.14)',
+  'rgba(56, 189, 248, 0.12)',
+  'rgba(244, 114, 182, 0.11)',
+  'rgba(52, 211, 153, 0.11)',
 ];
 
 const MemoSheetImage = memo(function MemoSheetImage({
   src,
   alt,
   isFirst,
+  spanHalf,
 }: {
   src: string;
   alt: string;
   isFirst: boolean;
+  /** When set, renders seamless 50% left or right half of a full-bleed landscape photo (200% width, zero seam/repeat) */
+  spanHalf?: 'left' | 'right';
 }) {
+  if (!src) return null;
+
+  if (spanHalf) {
+    return (
+      <img
+        src={src}
+        alt={alt}
+        loading="eager"
+        decoding="async"
+        fetchPriority={isFirst ? 'high' : 'low'}
+        data-sheet-img="true"
+        data-landscape-half={spanHalf}
+        className="absolute top-0 h-full object-cover select-none"
+        style={{
+          width: '200%',
+          maxWidth: 'none',
+          left: spanHalf === 'left' ? '0%' : '-100%',
+        }}
+      />
+    );
+  }
+
   return (
     <Image
       src={src}
@@ -79,6 +105,7 @@ const MemoSheetImage = memo(function MemoSheetImage({
 });
 
 const MemoStackThumb = memo(function MemoStackThumb({ src }: { src: string }) {
+  if (!src) return null;
   return (
     <Image
       src={src}
@@ -93,6 +120,117 @@ const MemoStackThumb = memo(function MemoStackThumb({ src }: { src: string }) {
   );
 });
 
+/**
+ * Renders either the left or right half-page of any spread:
+ * - landscape: seamless 50% slice of the full landscape photo with gentler spine crease
+ * - portrait-pair: paired portrait photo on left & right
+ * - portrait-single: calm theme-matched blank page (no text) on left, single portrait on right
+ */
+const MemoSpreadHalf = memo(function MemoSpreadHalf({
+  spread,
+  side,
+  isFirst,
+  getOpenSrc,
+}: {
+  spread?: BookSpread;
+  side: 'left' | 'right';
+  isFirst: boolean;
+  getOpenSrc: (photo?: GalleryPhoto) => string;
+}) {
+  const isLeft = side === 'left';
+
+  if (!spread) {
+    return (
+      <div
+        className="w-full h-full relative"
+        style={{ backgroundColor: 'var(--blank-page-bg)' }}
+      >
+        <div
+          className={`pointer-events-none absolute inset-y-0 ${
+            isLeft ? 'right-0 w-10 bg-gradient-to-l' : 'left-0 w-10 bg-gradient-to-r'
+          } from-black/35 via-black/10 to-transparent`}
+        />
+      </div>
+    );
+  }
+
+  // LANDSCAPE SPREAD: 1 full photo seamlessly spanning left (0..50%) & right (50..100%)
+  if (spread.kind === 'landscape' && spread.landscapePhoto) {
+    return (
+      <>
+        <MemoSheetImage
+          src={getOpenSrc(spread.landscapePhoto)}
+          alt={spread.landscapePhoto.title}
+          isFirst={isFirst}
+          spanHalf={side}
+        />
+        {/* Gentle spine fold shadow so continuous landscape photo has natural journal depth without breaking image */}
+        <div
+          className={`pointer-events-none absolute inset-y-0 ${
+            isLeft ? 'right-0 w-9 bg-gradient-to-l' : 'left-0 w-9 bg-gradient-to-r'
+          } from-black/38 via-black/10 to-transparent`}
+        />
+        <div
+          className={`pointer-events-none absolute inset-y-0 ${
+            isLeft ? 'left-0 w-2 bg-gradient-to-r' : 'right-0 w-2 bg-gradient-to-l'
+          } from-white/12 to-transparent`}
+        />
+      </>
+    );
+  }
+
+  const photo = isLeft ? spread.leftPhoto : spread.rightPhoto;
+
+  // CALM BLANK PAGE (unpaired portrait's left side — theme-matched, zero text)
+  if (!photo) {
+    return (
+      <div
+        className="w-full h-full relative"
+        style={{ backgroundColor: 'var(--blank-page-bg)' }}
+      >
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(135deg, rgba(255,255,255,0.04) 0%, rgba(255,255,255,0) 55%, rgba(0,0,0,0.06) 100%)',
+          }}
+        />
+        <div
+          className={`pointer-events-none absolute inset-y-0 ${
+            isLeft ? 'right-0 w-11 bg-gradient-to-l' : 'left-0 w-11 bg-gradient-to-r'
+          } from-black/35 via-black/10 to-transparent`}
+        />
+        <div
+          className={`pointer-events-none absolute inset-y-0 ${
+            isLeft ? 'left-0 w-2 bg-gradient-to-r' : 'right-0 w-2 bg-gradient-to-l'
+          } from-white/10 to-transparent`}
+        />
+      </div>
+    );
+  }
+
+  // STANDARD PORTRAIT PAGE
+  return (
+    <>
+      <MemoSheetImage
+        src={getOpenSrc(photo)}
+        alt={photo.title}
+        isFirst={isFirst}
+      />
+      <div
+        className={`pointer-events-none absolute inset-y-0 ${
+          isLeft ? 'right-0 w-12 bg-gradient-to-l' : 'left-0 w-12 bg-gradient-to-r'
+        } from-black/58 via-black/18 to-transparent`}
+      />
+      <div
+        className={`pointer-events-none absolute inset-y-0 ${
+          isLeft ? 'left-0 w-2 bg-gradient-to-r' : 'right-0 w-2 bg-gradient-to-l'
+        } from-white/14 to-transparent`}
+      />
+    </>
+  );
+});
+
 export function BookGalleryStage({
   items,
   currentIndex,
@@ -104,7 +242,6 @@ export function BookGalleryStage({
   const [isCompactLandscape, setIsCompactLandscape] = useState(false);
   const [poolReady, setPoolReady] = useState(false);
 
-  // Direct DOM refs for zero-overhead 60fps compositor-only updates
   const stageRef = useRef<HTMLDivElement>(null);
   const sheetRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const shadowFrontRefs = useRef<Map<number, HTMLDivElement>>(new Map());
@@ -130,7 +267,9 @@ export function BookGalleryStage({
   } | null>(null);
 
   useEffect(() => {
-    const mqSpread = window.matchMedia('(min-width: 768px), (orientation: landscape) and (min-width: 560px)');
+    const mqSpread = window.matchMedia(
+      '(min-width: 768px), (orientation: landscape) and (min-width: 560px)'
+    );
     const mqCompactLandscape = window.matchMedia('(orientation: landscape) and (max-height: 500px)');
     const update = () => {
       setIsDesktopSpread(mqSpread.matches);
@@ -146,9 +285,15 @@ export function BookGalleryStage({
   }, []);
 
   const totalItems = items.length;
-  const totalSpreads = Math.max(1, Math.ceil(totalItems / 2));
   const safeIndex = totalItems > 0 ? ((currentIndex % totalItems) + totalItems) % totalItems : 0;
-  const currentSpread = Math.floor(safeIndex / 2);
+
+  // Deterministic orientation-aware desktop spreads (landscape = 1 standalone spread, portraits paired 2 per spread)
+  const spreads = useMemo(() => buildBookSpreads(items), [items]);
+  const totalSpreads = Math.max(1, spreads.length);
+  const currentSpread = useMemo(
+    () => findSpreadIndexForPhoto(spreads, safeIndex),
+    [spreads, safeIndex]
+  );
 
   const getOpenSrc = useCallback(
     (photo?: GalleryPhoto) => (photo ? photo.mediumUrl || getMediumUrl(photo.imageUrl) : ''),
@@ -159,7 +304,7 @@ export function BookGalleryStage({
     []
   );
 
-  // ==================== 1. PRELOAD + DECODE (4 pages ahead & 2 pages behind) ====================
+  // ==================== 1. PRELOAD + DECODE (4 pages/spreads ahead & 2 behind) ====================
   useEffect(() => {
     if (totalItems === 0) return;
 
@@ -167,15 +312,18 @@ export function BookGalleryStage({
     if (isDesktopSpread) {
       for (let delta = -2; delta <= 4; delta++) {
         const s = currentSpread + delta;
-        if (s < 0 || s >= totalSpreads) continue;
-        if (items[s * 2]) urlsToDecode.push(getOpenSrc(items[s * 2]));
-        if (items[s * 2 + 1]) urlsToDecode.push(getOpenSrc(items[s * 2 + 1]));
+        if (s < 0 || s >= spreads.length) continue;
+        for (const p of getSpreadPhotos(spreads[s])) {
+          const u = getOpenSrc(p);
+          if (u) urlsToDecode.push(u);
+        }
       }
     } else {
       for (let delta = -2; delta <= 4; delta++) {
         const idx = safeIndex + delta;
         if (idx < 0 || idx >= totalItems) continue;
-        if (items[idx]) urlsToDecode.push(getOpenSrc(items[idx]));
+        const u = getOpenSrc(items[idx]);
+        if (u) urlsToDecode.push(u);
       }
     }
 
@@ -207,7 +355,6 @@ export function BookGalleryStage({
       let cancelDeferred: (() => void) | null = null;
       preloadAndDecodeImage(firstUrl).then(() => {
         if (cancelled) return;
-        // Decode immediate next page right away, defer sheets +2..+4 by 900ms so initial mobile LCP is uncontested
         if (secondUrl) preloadAndDecodeImage(secondUrl);
         cancelDeferred = scheduleIdle(() => {
           setPoolReady(true);
@@ -228,9 +375,8 @@ export function BookGalleryStage({
       cancelled = true;
       cancelIdle();
     };
-  }, [items, totalItems, totalSpreads, safeIndex, currentSpread, isDesktopSpread, poolReady, getOpenSrc]);
+  }, [items, spreads, totalItems, safeIndex, currentSpread, isDesktopSpread, poolReady, getOpenSrc]);
 
-  // Compute exact resting style of any sheet so cancelled drags restore pixel-perfectly
   const getRestingSheetStyle = useCallback(
     (sheetIdx: number) => {
       if (isDesktopSpread) {
@@ -325,16 +471,24 @@ export function BookGalleryStage({
       if (totalItems <= 1) return null;
 
       if (isDesktopSpread) {
+        if (totalSpreads <= 1) return null;
         if (direction === 'next') {
           if (currentSpread >= totalSpreads - 1) {
-            return { sheetIdx: -1, direction: 'next', fromDeg: 0, toDeg: -180, targetIndex: 0 };
+            return {
+              sheetIdx: -1,
+              direction: 'next',
+              fromDeg: 0,
+              toDeg: -180,
+              targetIndex: spreads[0]?.firstPhotoIndex ?? 0,
+            };
           }
+          const nextSpread = spreads[currentSpread + 1];
           return {
             sheetIdx: currentSpread,
             direction: 'next',
             fromDeg: 0,
             toDeg: -180,
-            targetIndex: Math.min(totalItems - 1, (currentSpread + 1) * 2),
+            targetIndex: nextSpread ? nextSpread.firstPhotoIndex : 0,
           };
         } else {
           if (currentSpread <= 0) {
@@ -343,15 +497,16 @@ export function BookGalleryStage({
               direction: 'prev',
               fromDeg: -180,
               toDeg: 0,
-              targetIndex: Math.max(0, (totalSpreads - 1) * 2),
+              targetIndex: spreads[totalSpreads - 1]?.firstPhotoIndex ?? 0,
             };
           }
+          const prevSpread = spreads[currentSpread - 1];
           return {
             sheetIdx: currentSpread - 1,
             direction: 'prev',
             fromDeg: -180,
             toDeg: 0,
-            targetIndex: (currentSpread - 1) * 2,
+            targetIndex: prevSpread ? prevSpread.firstPhotoIndex : 0,
           };
         }
       }
@@ -386,32 +541,40 @@ export function BookGalleryStage({
         };
       }
     },
-    [isDesktopSpread, currentSpread, totalSpreads, safeIndex, totalItems]
+    [isDesktopSpread, currentSpread, totalSpreads, spreads, safeIndex, totalItems]
   );
 
   const getTargetDecodeUrls = useCallback(
     (flip: ActiveFlip): string[] => {
       const urls: string[] = [];
       if (isDesktopSpread) {
-        const targetSpread = Math.floor(flip.targetIndex / 2);
-        const p1 = items[targetSpread * 2];
-        const p2 = items[targetSpread * 2 + 1];
-        const p3 = items[flip.sheetIdx >= 0 ? flip.sheetIdx * 2 + 1 : 0];
-        if (p1) urls.push(getOpenSrc(p1));
-        if (p2) urls.push(getOpenSrc(p2));
-        if (p3) urls.push(getOpenSrc(p3));
+        const targetSpreadIdx = findSpreadIndexForPhoto(spreads, flip.targetIndex);
+        for (const p of getSpreadPhotos(spreads[targetSpreadIdx])) {
+          const u = getOpenSrc(p);
+          if (u) urls.push(u);
+        }
+        if (flip.sheetIdx >= 0) {
+          for (const p of getSpreadPhotos(spreads[flip.sheetIdx])) {
+            const u = getOpenSrc(p);
+            if (u) urls.push(u);
+          }
+          for (const p of getSpreadPhotos(spreads[flip.sheetIdx + 1])) {
+            const u = getOpenSrc(p);
+            if (u) urls.push(u);
+          }
+        }
       } else {
         const targetPhoto = items[flip.targetIndex];
         const nextAfter = items[(flip.targetIndex + 1) % totalItems];
         if (targetPhoto) urls.push(getOpenSrc(targetPhoto));
         if (nextAfter) urls.push(getOpenSrc(nextAfter));
       }
-      return urls;
+      return Array.from(new Set(urls.filter(Boolean)));
     },
-    [isDesktopSpread, items, totalItems, getOpenSrc]
+    [isDesktopSpread, spreads, items, totalItems, getOpenSrc]
   );
 
-  // ==================== UNIFIED FLIP ENGINE (IDENTICAL FOR FORWARD & BACKWARD) ====================
+  // ==================== UNIFIED FLIP ENGINE ====================
   const animateFlip = useCallback(
     (flip: ActiveFlip, startProgress: number, complete: boolean, durationOverride?: number) => {
       activeAnimRef.current?.stop();
@@ -445,7 +608,6 @@ export function BookGalleryStage({
           activeFlipRef.current = null;
           flipProgressRef.current = 0;
           settleSheetElement(flip.sheetIdx, !complete);
-          // 3. STATE: commit active page index ONLY AFTER flip finishes!
           if (complete) {
             onIndexChange(flip.targetIndex);
           }
@@ -456,7 +618,6 @@ export function BookGalleryStage({
     [shouldReduceMotion, applyFlipVisual, settleSheetElement, onIndexChange]
   );
 
-  // Single unified entry point for tap left/right AND keyboard arrows (waits up to 300ms for decode)
   const requestFlip = useCallback(
     (direction: 'next' | 'prev') => {
       if (totalItems <= 1 || isPreparingFlipRef.current) return;
@@ -480,7 +641,6 @@ export function BookGalleryStage({
     [totalItems, buildFlipDescriptor, getTargetDecodeUrls, animateFlip]
   );
 
-  // Handle external keyboard flip commands through the exact same unified requestFlip()
   useEffect(() => {
     if (!flipCommand || flipCommand.seq === lastCommandSeqRef.current) return;
     lastCommandSeqRef.current = flipCommand.seq;
@@ -558,7 +718,6 @@ export function BookGalleryStage({
           drag.decodeReady = true;
           activeFlipRef.current = flip;
         } else {
-          // Wait up to 300ms for decode before visually starting the drag flip
           waitForDecoded(urls, 300).then(() => {
             if (dragRef.current && dragRef.current.flip === flip) {
               dragRef.current.decodeReady = true;
@@ -571,7 +730,9 @@ export function BookGalleryStage({
 
     if (drag.flip && drag.flip.sheetIdx >= 0 && drag.decodeReady && !shouldReduceMotion) {
       const rectWidth = stageRef.current?.getBoundingClientRect().width || 320;
-      const dragSpan = isDesktopSpread ? Math.max(220, rectWidth * 0.55) : Math.max(180, rectWidth * 0.85);
+      const dragSpan = isDesktopSpread
+        ? Math.max(220, rectWidth * 0.55)
+        : Math.max(180, rectWidth * 0.85);
       const progress = Math.min(1, Math.max(0, Math.abs(dx) / dragSpan));
       flipProgressRef.current = progress;
       applyFlipVisual(drag.flip, progress);
@@ -589,7 +750,6 @@ export function BookGalleryStage({
       }
     } catch {}
 
-    // Tap left/right half of book -> Prev / Next via unified requestFlip (no buttons needed!)
     if (drag.lockedAxis === 'none') {
       requestFlip(drag.tappedSide === 'left' ? 'prev' : 'next');
       return;
@@ -600,7 +760,8 @@ export function BookGalleryStage({
       const currentP = drag.decodeReady ? flipProgressRef.current : 0;
       const elapsed = Math.max(16, performance.now() - drag.startTime);
       const velocity = Math.abs(e.clientX - drag.startX) / elapsed;
-      const shouldComplete = currentP >= 0.5 || (velocity > 0.35 && Math.abs(e.clientX - drag.startX) > 24);
+      const shouldComplete =
+        currentP >= 0.5 || (velocity > 0.35 && Math.abs(e.clientX - drag.startX) > 24);
 
       if (!drag.decodeReady && shouldComplete) {
         waitForDecoded(getTargetDecodeUrls(flip), 300).then(() => {
@@ -612,7 +773,6 @@ export function BookGalleryStage({
     }
   };
 
-  // Persistent virtualized sheet pools (stable keys; mobile mounts [0, 1] from frame 1 so next page is ready!)
   const desktopSheetWindow = useMemo(() => {
     if (!isDesktopSpread) return [];
     const maxSheet = totalSpreads - 2;
@@ -642,8 +802,9 @@ export function BookGalleryStage({
 
   // ==================== DESKTOP / TABLET / LANDSCAPE PHONE 2-PAGE SPREAD ====================
   if (isDesktopSpread) {
-    const insideLeftCoverPhoto = items[0];
-    const insideRightBackPhoto = items[(totalSpreads - 1) * 2 + 1];
+    const activeSpread = spreads[currentSpread] || spreads[0];
+    const spreadRatio = activeSpread?.aspectRatio || 1.5;
+    const isLandscapeSpread = activeSpread?.kind === 'landscape';
 
     const maxStackEdges = isCompactLandscape ? 5 : 8;
     const stackStepPx = isCompactLandscape ? 8 : 13;
@@ -653,7 +814,8 @@ export function BookGalleryStage({
     const leftStackSpreads = Array.from({ length: leftStackCount }, (_, idx) => {
       const step = idx + 1;
       const spreadIdx = currentSpread - step;
-      return { step, spreadIdx, photo: items[spreadIdx * 2] };
+      const sp = spreads[spreadIdx];
+      return { step, spreadIdx, sp };
     });
 
     const rightRemaining = Math.max(0, totalSpreads - 1 - currentSpread);
@@ -661,21 +823,22 @@ export function BookGalleryStage({
     const rightStackSpreads = Array.from({ length: rightStackCount }, (_, idx) => {
       const step = idx + 1;
       const spreadIdx = currentSpread + step;
-      return {
-        step,
-        spreadIdx,
-        photo: items[Math.min(totalItems - 1, spreadIdx * 2 + 1)],
-      };
+      const sp = spreads[spreadIdx];
+      return { step, spreadIdx, sp };
     });
+
+    const maxH = isCompactLandscape ? '58dvh' : '62dvh';
+    const maxW = isCompactLandscape ? '560px' : isLandscapeSpread ? '840px' : '760px';
+    const sidePad = isCompactLandscape ? '110px' : '150px';
 
     return (
       <div
         className={`relative w-full max-w-6xl mx-auto flex items-center justify-center select-none ${
-          isCompactLandscape ? 'py-1 px-12' : 'py-3 px-16 md:px-24'
+          isCompactLandscape ? 'py-1 px-12' : 'py-2 px-16 md:px-24'
         }`}
         style={{ perspective: '2200px' }}
       >
-        {/* Subtle ambient tint behind the book (pure CSS gradient, smooth opacity crossfade) */}
+        {/* Subtle ambient tint behind the book */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-10 -inset-y-6 transition-opacity duration-500"
@@ -690,23 +853,24 @@ export function BookGalleryStage({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerEnd}
           onPointerCancel={handlePointerEnd}
-          className="relative aspect-[16/10] touch-pan-y cursor-grab active:cursor-grabbing"
+          data-spread-kind={activeSpread?.kind || 'portrait-pair'}
+          className="relative touch-pan-y cursor-grab active:cursor-grabbing"
           style={{
             transformStyle: 'preserve-3d',
-            width: isCompactLandscape
-              ? 'min(calc(100vw - 110px), calc(58dvh * 1.6), 540px)'
-              : 'min(calc(100vw - 140px), calc(62dvh * 1.6), 740px)',
+            aspectRatio: String(spreadRatio),
+            width: `min(calc(100vw - ${sidePad}), calc(${maxH} * ${spreadRatio}), ${maxW})`,
+            maxHeight: maxH,
           }}
-          aria-label={`Spread buku halaman ${currentSpread + 1} dari ${totalSpreads}. Ketuk sisi kiri untuk sebelumnya atau sisi kanan untuk berikutnya.`}
+          aria-label={`Spread buku ${currentSpread + 1} dari ${totalSpreads}. Ketuk sisi kiri untuk sebelumnya atau sisi kanan untuk berikutnya.`}
         >
-          {/* Depth below book: soft blurred dark ellipse slightly wider than book + faint white reflection (8-10%, ~40px) */}
+          {/* Depth below book: theme-adapted soft blurred ellipse + faint reflection */}
           <div
             aria-hidden="true"
             className={`pointer-events-none absolute -inset-x-[5%] rounded-full ${
               isCompactLandscape ? '-bottom-4 h-7' : '-bottom-7 h-12'
             }`}
             style={{
-              background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.74) 0%, rgba(0,0,0,0) 70%)',
+              background: 'var(--book-shadow)',
               filter: isCompactLandscape ? 'blur(10px)' : 'blur(14px)',
             }}
           />
@@ -716,16 +880,17 @@ export function BookGalleryStage({
               isCompactLandscape ? 'h-6' : 'h-10'
             }`}
             style={{
-              background:
-                'linear-gradient(180deg, rgba(255,255,255,0.09) 0%, rgba(255,255,255,0.025) 45%, rgba(255,255,255,0) 100%)',
+              background: 'var(--book-reflect)',
               maskImage: 'linear-gradient(90deg, transparent 0%, black 10%, black 90%, transparent 100%)',
-              WebkitMaskImage: 'linear-gradient(90deg, transparent 0%, black 10%, black 90%, transparent 100%)',
+              WebkitMaskImage:
+                'linear-gradient(90deg, transparent 0%, black 10%, black 90%, transparent 100%)',
             }}
           />
 
           {/* LEFT FANNED STACK */}
-          {leftStackSpreads.map(({ step, spreadIdx, photo }) => {
-            if (!photo) return null;
+          {leftStackSpreads.map(({ step, spreadIdx, sp }) => {
+            if (!sp) return null;
+            const thumbPhoto = sp.leftPhoto || sp.primaryPhoto;
             return (
               <button
                 key={`left-stack-${spreadIdx}`}
@@ -733,9 +898,9 @@ export function BookGalleryStage({
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
                   e.stopPropagation();
-                  onIndexChange(spreadIdx * 2);
+                  onIndexChange(sp.firstPhotoIndex);
                 }}
-                aria-label={`Buka halaman ${spreadIdx * 2 + 1}: ${photo.title}`}
+                aria-label={`Buka halaman ${sp.firstPhotoIndex + 1}: ${thumbPhoto.title}`}
                 style={{
                   right: `calc(100% + ${(step - 1) * stackStepPx}px)`,
                   width: stackEdgeWidth,
@@ -743,17 +908,18 @@ export function BookGalleryStage({
                   transform: `translate3d(0px, 0px, ${-step * 12}px) rotateY(${66 + step * 1.1}deg)`,
                   zIndex: 12 - step,
                 }}
-                className="absolute top-[1.5%] bottom-[1.5%] rounded-l-[8px] overflow-hidden bg-slate-900 cursor-pointer shadow-[-4px_6px_14px_rgba(0,0,0,0.45)]"
+                className="absolute top-[1.5%] bottom-[1.5%] rounded-l-[8px] overflow-hidden bg-slate-900 cursor-pointer shadow-[-4px_6px_14px_rgba(0,0,0,0.38)]"
               >
-                <MemoStackThumb src={getThumbSrc(photo)} />
+                <MemoStackThumb src={getThumbSrc(thumbPhoto)} />
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-l from-black/55 via-black/15 to-white/15 border-l border-white/25" />
               </button>
             );
           })}
 
           {/* RIGHT FANNED STACK */}
-          {rightStackSpreads.map(({ step, spreadIdx, photo }) => {
-            if (!photo) return null;
+          {rightStackSpreads.map(({ step, spreadIdx, sp }) => {
+            if (!sp) return null;
+            const thumbPhoto = sp.rightPhoto || sp.primaryPhoto;
             return (
               <button
                 key={`right-stack-${spreadIdx}`}
@@ -761,9 +927,9 @@ export function BookGalleryStage({
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
                   e.stopPropagation();
-                  onIndexChange(spreadIdx * 2);
+                  onIndexChange(sp.firstPhotoIndex);
                 }}
-                aria-label={`Buka halaman ${spreadIdx * 2 + 1}: ${photo.title}`}
+                aria-label={`Buka halaman ${sp.firstPhotoIndex + 1}: ${thumbPhoto.title}`}
                 style={{
                   left: `calc(100% + ${(step - 1) * stackStepPx}px)`,
                   width: stackEdgeWidth,
@@ -771,52 +937,39 @@ export function BookGalleryStage({
                   transform: `translate3d(0px, 0px, ${-step * 12}px) rotateY(${-(66 + step * 1.1)}deg)`,
                   zIndex: 12 - step,
                 }}
-                className="absolute top-[1.5%] bottom-[1.5%] rounded-r-[8px] overflow-hidden bg-slate-900 cursor-pointer shadow-[4px_6px_14px_rgba(0,0,0,0.45)]"
+                className="absolute top-[1.5%] bottom-[1.5%] rounded-r-[8px] overflow-hidden bg-slate-900 cursor-pointer shadow-[4px_6px_14px_rgba(0,0,0,0.38)]"
               >
-                <MemoStackThumb src={getThumbSrc(photo)} />
+                <MemoStackThumb src={getThumbSrc(thumbPhoto)} />
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/55 via-black/15 to-white/15 border-r border-white/25" />
               </button>
             );
           })}
 
-          {/* STATIC INSIDE-LEFT COVER BASE (Photo 0) */}
+          {/* STATIC INSIDE-LEFT COVER BASE (Spread 0 Left Half) */}
           <div
             style={{ zIndex: 14, transform: 'translateZ(0px)' }}
-            className="absolute left-0 top-0 w-1/2 h-full rounded-l-[14px] rounded-r-[2px] overflow-hidden bg-slate-950 shadow-[-6px_16px_32px_rgba(0,0,0,0.5)]"
+            className="absolute left-0 top-0 w-1/2 h-full rounded-l-[14px] rounded-r-[1px] overflow-hidden bg-[var(--blank-page-bg)] shadow-[-6px_16px_32px_rgba(0,0,0,0.32)]"
           >
-            {insideLeftCoverPhoto && (
-              <MemoSheetImage
-                src={getOpenSrc(insideLeftCoverPhoto)}
-                alt={insideLeftCoverPhoto.title}
-                isFirst={true}
-              />
-            )}
-            <div className="pointer-events-none absolute inset-y-0 right-0 w-12 bg-gradient-to-l from-black/60 via-black/20 to-transparent" />
-            <div className="pointer-events-none absolute inset-y-0 left-0 w-2 bg-gradient-to-r from-white/12 to-transparent" />
+            <MemoSpreadHalf spread={spreads[0]} side="left" isFirst={true} getOpenSrc={getOpenSrc} />
           </div>
 
-          {/* STATIC INSIDE-RIGHT BACK COVER BASE (Last Photo) */}
+          {/* STATIC INSIDE-RIGHT BACK COVER BASE (Last Spread Right Half) */}
           <div
             style={{ zIndex: 14, transform: 'translateZ(0px)' }}
-            className="absolute left-1/2 top-0 w-1/2 h-full rounded-r-[14px] rounded-l-[2px] overflow-hidden bg-slate-950 shadow-[6px_16px_32px_rgba(0,0,0,0.5)]"
+            className="absolute left-1/2 top-0 w-1/2 h-full rounded-r-[14px] rounded-l-[1px] overflow-hidden bg-[var(--blank-page-bg)] shadow-[6px_16px_32px_rgba(0,0,0,0.32)]"
           >
-            {insideRightBackPhoto ? (
-              <MemoSheetImage
-                src={getOpenSrc(insideRightBackPhoto)}
-                alt={insideRightBackPhoto.title}
-                isFirst={false}
-              />
-            ) : (
-              <div className="w-full h-full bg-[#0f1629]" />
-            )}
-            <div className="pointer-events-none absolute inset-y-0 left-0 w-12 bg-gradient-to-r from-black/60 via-black/20 to-transparent" />
-            <div className="pointer-events-none absolute inset-y-0 right-0 w-2 bg-gradient-to-l from-white/12 to-transparent" />
+            <MemoSpreadHalf
+              spread={spreads[totalSpreads - 1]}
+              side="right"
+              isFirst={totalSpreads === 1}
+              getOpenSrc={getOpenSrc}
+            />
           </div>
 
           {/* PERSISTENT VIRTUALIZED 2-SIDED PHYSICAL SHEETS */}
           {desktopSheetWindow.map((sheetIdx) => {
-            const frontPhoto = items[sheetIdx * 2 + 1];
-            const backPhoto = items[(sheetIdx + 1) * 2];
+            const frontSpread = spreads[sheetIdx];
+            const backSpread = spreads[sheetIdx + 1];
             const rest = getRestingSheetStyle(sheetIdx);
 
             return (
@@ -835,86 +988,98 @@ export function BookGalleryStage({
                 }}
                 className="pointer-events-none absolute left-1/2 top-0 w-1/2 h-full"
               >
-                {/* FRONT FACE (Photo 2k+1) */}
+                {/* FRONT FACE (Spread k Right Half) */}
                 <div
                   style={{
                     backfaceVisibility: 'hidden',
                     WebkitBackfaceVisibility: 'hidden',
                     transform: 'translateZ(0.5px)',
                   }}
-                  className="absolute inset-0 rounded-r-[14px] rounded-l-[2px] overflow-hidden bg-slate-950"
+                  className="absolute inset-0 rounded-r-[14px] rounded-l-[1px] overflow-hidden bg-[var(--blank-page-bg)]"
                 >
-                  {frontPhoto && (
-                    <MemoSheetImage
-                      src={getOpenSrc(frontPhoto)}
-                      alt={frontPhoto.title}
-                      isFirst={sheetIdx === 0}
-                    />
-                  )}
-                  <div className="absolute inset-y-0 left-0 w-12 bg-gradient-to-r from-black/60 via-black/20 to-transparent" />
-                  <div className="absolute inset-y-0 right-0 w-2 bg-gradient-to-l from-white/12 to-transparent" />
+                  <MemoSpreadHalf
+                    spread={frontSpread}
+                    side="right"
+                    isFirst={sheetIdx === 0}
+                    getOpenSrc={getOpenSrc}
+                  />
                   <div
                     ref={(el) => {
                       if (el) shadowFrontRefs.current.set(sheetIdx, el);
                       else shadowFrontRefs.current.delete(sheetIdx);
                     }}
                     style={{ opacity: 0 }}
-                    className="absolute inset-0 bg-gradient-to-r from-black/15 via-black/55 to-black/20"
+                    className="absolute inset-0 bg-gradient-to-r from-black/15 via-black/50 to-black/20"
                   />
                 </div>
 
-                {/* BACK FACE (Photo 2(k+1)) */}
+                {/* BACK FACE (Spread k+1 Left Half) */}
                 <div
                   style={{
                     backfaceVisibility: 'hidden',
                     WebkitBackfaceVisibility: 'hidden',
                     transform: 'rotateY(180deg) translateZ(0.5px)',
                   }}
-                  className="absolute inset-0 rounded-l-[14px] rounded-r-[2px] overflow-hidden bg-slate-950"
+                  className="absolute inset-0 rounded-l-[14px] rounded-r-[1px] overflow-hidden bg-[var(--blank-page-bg)]"
                 >
-                  {backPhoto && (
-                    <MemoSheetImage
-                      src={getOpenSrc(backPhoto)}
-                      alt={backPhoto.title}
-                      isFirst={false}
-                    />
-                  )}
-                  <div className="absolute inset-y-0 right-0 w-12 bg-gradient-to-l from-black/60 via-black/20 to-transparent" />
-                  <div className="absolute inset-y-0 left-0 w-2 bg-gradient-to-r from-white/12 to-transparent" />
+                  <MemoSpreadHalf
+                    spread={backSpread}
+                    side="left"
+                    isFirst={false}
+                    getOpenSrc={getOpenSrc}
+                  />
                   <div
                     ref={(el) => {
                       if (el) shadowBackRefs.current.set(sheetIdx, el);
                       else shadowBackRefs.current.delete(sheetIdx);
                     }}
                     style={{ opacity: 0 }}
-                    className="absolute inset-0 bg-gradient-to-l from-black/15 via-black/55 to-black/20"
+                    className="absolute inset-0 bg-gradient-to-l from-black/15 via-black/50 to-black/20"
                   />
                 </div>
               </div>
             );
           })}
 
-          {/* CENTER SPINE CREASE LINE */}
+          {/* CENTER SPINE CREASE LINE (ultra-subtle on continuous landscape spread so image flows unbroken) */}
           <div
             style={{ zIndex: 35 }}
-            className="pointer-events-none absolute left-1/2 top-0 bottom-0 w-[2px] -translate-x-1/2 bg-black/75"
+            className={`pointer-events-none absolute left-1/2 top-0 bottom-0 -translate-x-1/2 ${
+              isLandscapeSpread ? 'w-[1px] bg-black/30' : 'w-[2px] bg-black/65'
+            }`}
           />
         </div>
       </div>
     );
   }
 
-  // ==================== MOBILE PORTRAIT PERSISTENT SHEETS (Spine on Left) ====================
-  // Max 5 visible thin side sheets per side (apparent width ~4-5px each -> ~21.5px total protrusion -> >=14px screen-edge margin at 360-430px)
-  const mobileLeftCount = Math.min(5, safeIndex);
-  const mobileRightCount = Math.min(5, Math.max(0, totalItems - 1 - safeIndex));
+  // ==================== MOBILE PORTRAIT PERSISTENT SHEETS (1 Photo Per Page, Native Ratio) ====================
+  const activePhoto = items[safeIndex];
+  const activeIsLandscape = isLandscapePhoto(activePhoto);
+  const rawRatio = getPhotoAspectRatio(activePhoto);
+  const clampedRatio = activeIsLandscape
+    ? Math.max(1.1, Math.min(2.1, rawRatio))
+    : Math.max(0.56, Math.min(1, rawRatio));
+
+  // Landscape photo: ~89% viewport width uncropped + max 3 ultra-thin sheets (~9px protrusion -> >=11px screen margin)
+  // Portrait photo: ~80% viewport width, max 64dvh + max 5 thin sheets (~21px protrusion -> >=15px screen margin)
+  const mobileMaxStack = activeIsLandscape ? 3 : 5;
+  const mobileStackWidth = activeIsLandscape ? '10px' : '15px';
+  const mobileStackStep = activeIsLandscape ? 3 : 4.5;
+
+  const mobileLeftCount = Math.min(mobileMaxStack, safeIndex);
+  const mobileRightCount = Math.min(mobileMaxStack, Math.max(0, totalItems - 1 - safeIndex));
+
+  const mobileStageWidth = activeIsLandscape
+    ? `min(89vw, calc(64dvh * ${clampedRatio}), 404px)`
+    : `min(80vw, calc(64dvh * ${clampedRatio}), 360px)`;
 
   return (
     <div
       className="relative w-full flex items-center justify-center select-none overflow-visible"
       style={{ perspective: '1900px' }}
     >
-      {/* Subtle ambient glow behind mobile book (static radial gradient, smooth opacity crossfade) */}
+      {/* Subtle ambient glow behind mobile book */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-2 -inset-y-8 transition-opacity duration-500"
@@ -929,21 +1094,22 @@ export function BookGalleryStage({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerEnd}
         onPointerCancel={handlePointerEnd}
-        className="relative aspect-[3/4] touch-pan-y cursor-grab active:cursor-grabbing"
+        data-mobile-orientation={activeIsLandscape ? 'landscape' : 'portrait'}
+        className="relative touch-pan-y cursor-grab active:cursor-grabbing"
         style={{
           transformStyle: 'preserve-3d',
-          width: 'min(80vw, calc(62dvh * 0.75), 352px)',
-          maxHeight: '62dvh',
+          aspectRatio: String(clampedRatio),
+          width: mobileStageWidth,
+          maxHeight: '64dvh',
         }}
         aria-label={`Halaman jurnal ${safeIndex + 1} dari ${totalItems}. Geser atau ketuk sisi kiri dan kanan untuk membalik halaman.`}
       >
-        {/* Depth below mobile book: blurred dark ellipse slightly wider than book + faint white reflection (8-10%, ~40px) */}
+        {/* Depth below mobile book: theme-adapted blurred ellipse + faint ~40px reflection (pure CSS) */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -inset-x-[8%] -bottom-6 h-11 rounded-full"
           style={{
-            background:
-              'radial-gradient(ellipse at center, rgba(0,0,0,0.78) 0%, rgba(0,0,0,0.28) 46%, rgba(0,0,0,0) 74%)',
+            background: 'var(--book-shadow)',
             filter: 'blur(13px)',
           }}
         />
@@ -951,14 +1117,14 @@ export function BookGalleryStage({
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-1 top-[100.5%] h-10 rounded-b-[16px]"
           style={{
-            background:
-              'linear-gradient(180deg, rgba(255,255,255,0.095) 0%, rgba(255,255,255,0.028) 46%, rgba(255,255,255,0) 100%)',
+            background: 'var(--book-reflect)',
             maskImage: 'linear-gradient(90deg, transparent 0%, black 12%, black 88%, transparent 100%)',
-            WebkitMaskImage: 'linear-gradient(90deg, transparent 0%, black 12%, black 88%, transparent 100%)',
+            WebkitMaskImage:
+              'linear-gradient(90deg, transparent 0%, black 12%, black 88%, transparent 100%)',
           }}
         />
 
-        {/* LEFT THIN STACK (max 5 sheets, apparent width ~4-5px per sheet, guaranteed >=14px margin from screen edge) */}
+        {/* LEFT THIN STACK */}
         {Array.from({ length: mobileLeftCount }, (_, idx) => {
           const step = idx + 1;
           const targetIdx = safeIndex - step;
@@ -975,8 +1141,8 @@ export function BookGalleryStage({
               }}
               aria-label={`Ke foto ${targetIdx + 1}`}
               style={{
-                right: `calc(100% + ${(step - 1) * 4.5}px)`,
-                width: '15px',
+                right: `calc(100% + ${(step - 1) * mobileStackStep}px)`,
+                width: mobileStackWidth,
                 transformOrigin: 'right center',
                 transform: `translate3d(0px, 0px, ${-step * 6}px) rotateY(${68 + step * 1.4}deg)`,
                 zIndex: 10 - step,
@@ -989,7 +1155,7 @@ export function BookGalleryStage({
           );
         })}
 
-        {/* RIGHT THIN STACK (max 5 sheets, apparent width ~4-5px per sheet, guaranteed >=14px margin from screen edge) */}
+        {/* RIGHT THIN STACK */}
         {Array.from({ length: mobileRightCount }, (_, idx) => {
           const step = idx + 1;
           const targetIdx = safeIndex + step;
@@ -1006,8 +1172,8 @@ export function BookGalleryStage({
               }}
               aria-label={`Ke foto ${targetIdx + 1}`}
               style={{
-                left: `calc(100% + ${(step - 1) * 4.5}px)`,
-                width: '15px',
+                left: `calc(100% + ${(step - 1) * mobileStackStep}px)`,
+                width: mobileStackWidth,
                 transformOrigin: 'left center',
                 transform: `translate3d(0px, 0px, ${-step * 6}px) rotateY(${-(68 + step * 1.4)}deg)`,
                 zIndex: 10 - step,
@@ -1053,8 +1219,8 @@ export function BookGalleryStage({
                   WebkitBackfaceVisibility: 'hidden',
                   transform: 'translateZ(0.5px)',
                 }}
-                className={`absolute inset-0 rounded-r-[14px] rounded-l-[3px] overflow-hidden bg-slate-950 ${
-                  isCurrent ? 'shadow-[6px_14px_30px_rgba(0,0,0,0.55)]' : ''
+                className={`absolute inset-0 rounded-r-[14px] rounded-l-[3px] overflow-hidden bg-[var(--blank-page-bg)] ${
+                  isCurrent ? 'shadow-[6px_14px_30px_rgba(0,0,0,0.42)]' : ''
                 }`}
               >
                 <MemoSheetImage
@@ -1062,10 +1228,10 @@ export function BookGalleryStage({
                   alt={photo.title}
                   isFirst={sheetIdx === 0}
                 />
-                {/* Page curvature shading: narrow spine shadow on left + soft inner ridge sheen + thin highlight on right */}
-                <div className="absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-black/58 via-black/18 to-transparent" />
-                <div className="absolute inset-y-0 left-0 w-[2px] bg-black/80" />
-                <div className="absolute inset-y-0 left-[18px] w-4 bg-gradient-to-r from-transparent via-white/[0.07] to-transparent" />
+                {/* Page curvature shading: narrow spine shadow on left + soft ridge sheen + right rim highlight */}
+                <div className="absolute inset-y-0 left-0 w-9 bg-gradient-to-r from-black/52 via-black/16 to-transparent" />
+                <div className="absolute inset-y-0 left-0 w-[2px] bg-black/70" />
+                <div className="absolute inset-y-0 left-[16px] w-4 bg-gradient-to-r from-transparent via-white/[0.07] to-transparent" />
                 <div className="absolute inset-y-0 right-0 w-3 bg-gradient-to-l from-white/18 via-white/[0.05] to-transparent border-r border-white/15" />
                 <div
                   ref={(el) => {
@@ -1073,7 +1239,7 @@ export function BookGalleryStage({
                     else shadowFrontRefs.current.delete(sheetIdx);
                   }}
                   style={{ opacity: 0 }}
-                  className="absolute inset-0 bg-gradient-to-r from-black/15 via-black/55 to-black/25"
+                  className="absolute inset-0 bg-gradient-to-r from-black/15 via-black/50 to-black/25"
                 />
               </div>
 
@@ -1084,16 +1250,16 @@ export function BookGalleryStage({
                   WebkitBackfaceVisibility: 'hidden',
                   transform: 'rotateY(180deg) translateZ(0.5px)',
                 }}
-                className="absolute inset-0 rounded-l-[14px] rounded-r-[3px] overflow-hidden bg-[#12192c]"
+                className="absolute inset-0 rounded-l-[14px] rounded-r-[3px] overflow-hidden bg-[var(--blank-page-bg)]"
               >
-                <div className="absolute inset-0 bg-gradient-to-l from-black/55 via-transparent to-white/10" />
+                <div className="absolute inset-0 bg-gradient-to-l from-black/45 via-transparent to-white/10" />
                 <div
                   ref={(el) => {
                     if (el) shadowBackRefs.current.set(sheetIdx, el);
                     else shadowBackRefs.current.delete(sheetIdx);
                   }}
                   style={{ opacity: 0 }}
-                  className="absolute inset-0 bg-black/30"
+                  className="absolute inset-0 bg-black/28"
                 />
               </div>
             </div>

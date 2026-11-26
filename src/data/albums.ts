@@ -23,6 +23,10 @@ export interface AlbumPhoto {
   src: string;
   medium: string;
   thumb: string;
+  blur: string;
+  width: number;
+  height: number;
+  orientation: 'landscape' | 'portrait';
   kegiatan: string;
   tanggal: string;
   caption: string;
@@ -34,6 +38,7 @@ export interface AlbumSummary {
   tanggal: string;
   folder: string;
   logo?: string;
+  coverBlur?: string;
   photoCount: number;
   coverPhotos: string[];
 }

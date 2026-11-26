@@ -1,10 +1,10 @@
 'use client';
 
-import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { SanLogo } from '@/components/ui/SanLogo';
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -60,42 +60,33 @@ export default function AdminLoginPage() {
 
   return (
     <div className="max-w-md mx-auto px-4 py-10">
-      <div className="glass-panel rounded-[24px] p-6 sm:p-8 space-y-6 text-slate-100">
+      <div className="glass-panel rounded-[24px] p-6 sm:p-8 space-y-6 text-[var(--text-primary)]">
         {/* Header Branding */}
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center p-1 shrink-0">
-            <Image
-              src="/logo.webp"
-              alt="Logo SAN Tasikmalaya"
-              width={40}
-              height={40}
-              preload={true}
-              className="w-full h-full object-contain rounded-xl"
-            />
-          </div>
+          <SanLogo sizeClass="w-11 h-11" sizePx={44} />
           <div>
-            <p className="font-bold text-sm text-white">SAN Chapter Tasikmalaya</p>
-            <p className="text-xs text-slate-400">Portal Autentikasi Pengurus</p>
+            <p className="font-bold text-sm text-[var(--text-primary)]">SAN Chapter Tasikmalaya</p>
+            <p className="text-xs text-[var(--text-muted)]">Portal Autentikasi Pengurus</p>
           </div>
         </div>
 
         <div className="space-y-2">
-          <h1 className="text-2xl font-bold text-white tracking-tight">
+          <h1 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">
             Masuk ke Panel
           </h1>
-          <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+          <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
             Gunakan akun Google resmi yang terdaftar untuk mengelola galeri, berita, dan anggota.
           </p>
         </div>
 
         {sessionUser && (
-          <div className="p-3.5 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 space-y-1 text-emerald-200">
+          <div className="p-3.5 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 space-y-1 text-emerald-600 dark:text-emerald-200">
             <div className="flex items-center gap-2 font-bold text-xs">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
               <span>Berhasil Masuk</span>
             </div>
-            <p className="text-xs text-slate-200">
-              Mengalihkan <strong className="text-white">{sessionUser.name || sessionUser.email}</strong>...
+            <p className="text-xs text-[var(--text-secondary)]">
+              Mengalihkan <strong className="text-[var(--text-primary)]">{sessionUser.name || sessionUser.email}</strong>...
             </p>
           </div>
         )}
@@ -128,9 +119,9 @@ export default function AdminLoginPage() {
           <span>{isRedirecting ? 'Menghubungkan ke Google...' : 'Masuk dengan Google'}</span>
         </button>
 
-        <div className="pt-3 border-t border-white/10 flex items-center justify-between text-xs text-slate-400">
-          <Link href="/" className="min-h-[44px] inline-flex items-center gap-1.5 text-slate-300 hover:text-white font-medium">
-            <ArrowLeft className="w-4 h-4 text-orange-400" />
+        <div className="pt-3 border-t border-[var(--divider)] flex items-center justify-between text-xs text-[var(--text-muted)]">
+          <Link href="/" className="min-h-[44px] inline-flex items-center gap-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium">
+            <ArrowLeft className="w-4 h-4 text-orange-500" />
             <span>Kembali ke Galeri</span>
           </Link>
         </div>
