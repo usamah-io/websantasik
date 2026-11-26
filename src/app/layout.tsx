@@ -1,11 +1,10 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import { Navbar } from '@/components/layout/Navbar';
-import { Footer } from '@/components/layout/Footer';
 
 export const metadata: Metadata = {
-  title: 'San Chapter Tasikmalaya | Platform Resmi Pemuda & Kebudayaan',
-  description: 'Website resmi Senyum Anak Nusantara (SAN) Chapter Tasikmalaya. Wadah kreativitas, kebudayaan, sosial, dan pengabdian pemuda Tasikmalaya.',
+  title: 'Galeri SAN Tasikmalaya | Senyum Anak Nusantara',
+  description: 'Galeri dokumentasi kegiatan Senyum Anak Nusantara (SAN) Chapter Tasikmalaya.',
   icons: {
     icon: [
       { url: '/favicon.ico' },
@@ -25,13 +24,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id">
-      <body className="bg-amber-50 text-slate-900 min-h-screen flex flex-col font-sans antialiased selection:bg-amber-300 selection:text-black">
+    <html lang="id" className="dark">
+      <body className="min-h-screen flex flex-col font-sans antialiased selection:bg-orange-500 selection:text-slate-950">
         <Navbar />
-        <main className="flex-1 max-w-7xl w-full mx-auto px-4 md:px-8 py-6">
+        <main className="flex-1 w-full">
           {children}
         </main>
-        <Footer />
       </body>
     </html>
   );

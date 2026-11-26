@@ -3,27 +3,22 @@
 import { useState, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { RetroCard } from '@/components/ui/RetroCard';
-import { Badge } from '@/components/ui/Badge';
 import { getNewsList } from '@/app/actions/newsActions';
 import { getThumbnailUrl } from '@/lib/imageUtils';
-import { Search, Eye, Calendar, User, FileText, Filter, ArrowRight } from 'lucide-react';
+import { Search, Calendar, User, FileText, ArrowRight } from 'lucide-react';
 
 const FALLBACK_NEWS_IMAGE = '/images/thumbs/san-activity.webp';
 
 export default function NewsPage() {
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('Semua');
   const [articles, setArticles] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-
-  const categories = ['Semua', 'Kegiatan', 'Organisasi', 'Sosial'];
 
   useEffect(() => {
     async function loadNews() {
       setLoading(true);
       try {
-        const data = await getNewsList(searchQuery, selectedCategory);
+        const data = await getNewsList(searchQuery, 'Semua');
         setArticles(data || []);
       } catch {
         setArticles([]);
@@ -33,146 +28,107 @@ export default function NewsPage() {
     }
     const timer = setTimeout(loadNews, 150);
     return () => clearTimeout(timer);
-  }, [searchQuery, selectedCategory]);
+  }, [searchQuery]);
 
   return (
-    <div className="space-y-8 py-4">
-      {/* Header Banner */}
-      <div className="bg-amber-300 border-2 border-black rounded-3xl p-6 md:p-10 shadow-[4px_4px_0px_0px_#000] relative overflow-hidden">
-        <div className="max-w-2xl space-y-3 relative z-10">
-          <Badge variant="yellow" className="bg-white text-slate-950 font-black">
-            <FileText className="w-4 h-4 text-slate-950" /> WARTA & KABAR ORGANISASI
-          </Badge>
-          <h1 className="text-3xl md:text-5xl font-black tracking-tight text-slate-950">
-            Kabar San Chapter Tasikmalaya
+    <div className="max-w-5xl mx-auto px-3 sm:px-6 py-6 space-y-6">
+      {/* Simple Glass Header + Search (No category filter chips) */}
+      <div className="glass-panel rounded-[24px] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-xl sm:text-2xl font-bold text-white">
+            Berita SAN Tasikmalaya
           </h1>
-          <p className="text-slate-950 text-sm md:text-base font-bold">
-            Temukan berita terkini, dokumentasi kegiatan, serta artikel seputar pergerakan pemuda dan kebudayaan Tasikmalaya.
+          <p className="text-xs sm:text-sm text-slate-300">
+            Dokumentasi warta dan catatan kegiatan Senyum Anak Nusantara Chapter Tasikmalaya.
           </p>
         </div>
-      </div>
 
-      {/* Search & Filter Controls */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 bg-white border-2 border-black p-4 rounded-2xl shadow-[3px_3px_0px_0px_#000]">
-        <div className="relative flex-1">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-600" />
+        <div className="relative w-full sm:w-72">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
-            type="text"
+            type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari judul berita atau kata kunci..."
-            className="w-full pl-11 pr-4 py-2.5 rounded-xl border-2 border-black font-extrabold text-slate-950 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-400"
+            placeholder="Cari berita..."
+            className="w-full min-h-[44px] pl-10 pr-4 py-2 rounded-2xl glass-pill text-sm text-white placeholder:text-slate-400 focus:outline-none"
           />
-        </div>
-
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
-          <span className="text-xs font-black uppercase text-slate-700 mr-1 hidden sm:flex items-center gap-1">
-            <Filter className="w-3.5 h-3.5 text-slate-950" /> Kategori:
-          </span>
-          {categories.map((cat) => (
-            <button
-              key={cat}
-              onClick={() => setSelectedCategory(cat)}
-              className={`px-3 py-1.5 rounded-xl border-2 text-xs font-black whitespace-nowrap ${
-                selectedCategory === cat
-                  ? 'bg-amber-400 border-black shadow-[2px_2px_0px_0px_#000] text-slate-950'
-                  : 'bg-slate-100 border-slate-400 text-slate-800 hover:border-black'
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
         </div>
       </div>
 
-      {/* Articles Grid */}
+      {/* Articles List */}
       {loading ? (
-        <div className="text-center py-16 space-y-3">
-          <p className="font-extrabold text-slate-800 text-sm">Mencari berita...</p>
+        <div className="glass-panel rounded-[24px] p-12 text-center">
+          <p className="text-sm text-slate-300">Memuat berita...</p>
         </div>
       ) : articles.length === 0 ? (
-        <div className="bg-white border-2 border-black rounded-3xl p-12 text-center space-y-4 shadow-[3px_3px_0px_0px_#000]">
-          <div className="w-14 h-14 rounded-2xl bg-amber-100 border-2 border-black flex items-center justify-center mx-auto">
-            <FileText className="w-7 h-7 text-slate-950" />
-          </div>
-          <h3 className="text-xl font-black text-slate-950">
-            {searchQuery || selectedCategory !== 'Semua' ? 'Berita Tidak Ditemukan' : 'Belum Ada Warta Berita'}
-          </h3>
-          <p className="text-sm font-bold text-slate-700 max-w-md mx-auto">
-            {searchQuery || selectedCategory !== 'Semua'
-              ? 'Coba kata kunci lain atau pilih kategori "Semua".'
-              : 'Belum ada warta berita yang dipublikasikan oleh tim redaksi San Chapter Tasikmalaya.'}
+        <div className="glass-panel rounded-[24px] p-12 text-center space-y-2">
+          <FileText className="w-8 h-8 text-orange-400 mx-auto" />
+          <h2 className="text-base font-bold text-white">
+            {searchQuery ? 'Berita Tidak Ditemukan' : 'Belum Ada Warta Berita'}
+          </h2>
+          <p className="text-xs text-slate-300 max-w-md mx-auto">
+            {searchQuery
+              ? 'Coba gunakan kata kunci pencarian lain.'
+              : 'Belum ada artikel berita yang dipublikasikan.'}
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
           {articles.map((article) => (
-            <div key={article.id || article.slug}>
-              <RetroCard badgeBg="bg-white" className="h-full flex flex-col justify-between space-y-4">
-                <div className="space-y-3">
-                  <div className="relative h-44 rounded-2xl border-2 border-black overflow-hidden bg-slate-100">
-                    <Image
-                      src={getThumbnailUrl(article.imageUrl) || FALLBACK_NEWS_IMAGE}
-                      alt={article.title}
-                      width={400}
-                      height={300}
-                      loading="lazy"
-                      sizes="(max-width: 768px) 100vw, 33vw"
-                      className="w-full h-full object-cover"
-                    />
-                    <div className="absolute top-2 left-2">
-                      <Badge
-                        variant={
-                          article.category === 'Kegiatan'
-                            ? 'yellow'
-                            : article.category === 'Organisasi'
-                            ? 'green'
-                            : 'blue'
-                        }
-                        className="text-slate-950 font-black"
-                      >
-                        {article.category}
-                      </Badge>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-3 text-xs font-black text-slate-600">
-                    <span className="flex items-center gap-1">
-                      <Calendar className="w-3.5 h-3.5 text-slate-950" />
-                      {new Date(article.createdAt).toLocaleDateString('id-ID', {
-                        day: 'numeric',
-                        month: 'short',
-                        year: 'numeric',
-                      })}
-                    </span>
-                    <span>•</span>
-                    <span className="flex items-center gap-1">
-                      <Eye className="w-3.5 h-3.5 text-amber-700" /> {article.views} dilihat
-                    </span>
-                  </div>
-
-                  <h3 className="text-lg font-black text-slate-950 leading-snug line-clamp-2 hover:text-amber-600">
-                    {article.title}
-                  </h3>
-
-                  <p className="text-xs text-slate-800 font-bold line-clamp-3 leading-relaxed">
-                    {article.summary}
-                  </p>
+            <article
+              key={article.id || article.slug}
+              className="glass-panel rounded-[22px] p-4 flex flex-col justify-between space-y-4"
+            >
+              <div className="space-y-3">
+                <div className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-slate-900 border border-white/10">
+                  <Image
+                    src={getThumbnailUrl(article.imageUrl) || FALLBACK_NEWS_IMAGE}
+                    alt={article.title}
+                    width={400}
+                    height={300}
+                    loading="lazy"
+                    sizes="(max-width: 768px) 100vw, 33vw"
+                    className="w-full h-full object-cover"
+                  />
                 </div>
 
-                <div className="pt-3 border-t-2 border-slate-100 flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-black text-slate-600 flex items-center gap-1 truncate max-w-[120px]">
-                    <User className="w-3 h-3 text-slate-700 shrink-0" /> {article.author}
+                <div className="flex items-center gap-2 text-xs text-slate-400">
+                  <Calendar className="w-3.5 h-3.5 text-orange-400" />
+                  <span>
+                    {new Date(article.createdAt).toLocaleDateString('id-ID', {
+                      day: 'numeric',
+                      month: 'short',
+                      year: 'numeric',
+                    })}
                   </span>
-
-                  <Link href={`/berita/${article.slug}`}>
-                    <button className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-400 border-2 border-black font-black text-xs text-slate-950 hover:bg-amber-300">
-                      Lihat Selengkapnya <ArrowRight className="w-3.5 h-3.5 text-slate-950" />
-                    </button>
-                  </Link>
                 </div>
-              </RetroCard>
-            </div>
+
+                <Link href={`/berita/${article.slug}`}>
+                  <h2 className="text-base font-bold text-white leading-snug line-clamp-2 hover:text-orange-400">
+                    {article.title}
+                  </h2>
+                </Link>
+
+                <p className="text-xs text-slate-300 line-clamp-3 leading-relaxed">
+                  {article.summary}
+                </p>
+              </div>
+
+              <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-2">
+                <span className="text-xs text-slate-400 flex items-center gap-1.5 truncate">
+                  <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  {article.author}
+                </span>
+
+                <Link
+                  href={`/berita/${article.slug}`}
+                  className="min-h-[44px] px-3.5 rounded-xl glass-pill flex items-center gap-1.5 text-xs font-semibold text-orange-300 hover:text-white"
+                >
+                  <span>Baca</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            </article>
           ))}
         </div>
       )}

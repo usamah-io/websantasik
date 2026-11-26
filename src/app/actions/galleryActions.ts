@@ -9,7 +9,7 @@ import { requireAdminSession } from '@/lib/auth';
 import { convertGoogleDriveUrl, getThumbnailUrl } from '@/lib/imageUtils';
 
 const initialGalleryPhotos = Array.from({ length: 20 }, (_, i) => ({
-  id: `gallery-foto-${i + 1}`,
+  id: `foto-${i + 1}`,
   title: `Dokumentasi Kegiatan #${i + 1}`,
   imageUrl: `/images/foto${i + 1}.webp`,
   thumbUrl: `/images/thumbs/foto${i + 1}.webp`,
