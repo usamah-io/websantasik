@@ -1,11 +1,11 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
-  Images,
+  BookOpen,
+  LayoutGrid,
   FileText,
   Users,
   Info,
@@ -23,6 +23,9 @@ import { InstagramIcon, YoutubeIcon } from '@/components/ui/SocialIcons';
 interface MenuDrawerProps {
   isOpen: boolean;
   onClose: () => void;
+  /** Optional Grid/Book view switcher when opened from the homepage gallery */
+  viewMode?: 'book' | 'grid';
+  onSelectViewMode?: (mode: 'book' | 'grid') => void;
 }
 
 const OFFICIAL_IG = 'https://www.instagram.com/san.tasikmalaya.2020/';
@@ -30,14 +33,18 @@ const OFFICIAL_YT = 'https://www.youtube.com/@sanchaptertasikmalaya3661';
 const OFFICIAL_WA = 'https://wa.me/6281234567890?text=Halo%20SAN%20Chapter%20Tasikmalaya';
 const OFFICIAL_EMAIL = 'san.tasikmalaya.2020@gmail.com';
 
-export function MenuDrawer({ isOpen, onClose }: MenuDrawerProps) {
+export function MenuDrawer({
+  isOpen,
+  onClose,
+  viewMode = 'book',
+  onSelectViewMode,
+}: MenuDrawerProps) {
   const pathname = usePathname();
   const [aboutOpen, setAboutOpen] = useState(false);
   const [session, setSession] = useState<any>(null);
 
   useEffect(() => {
     if (!isOpen) return;
-    // Lazy check session only when menu drawer is opened
     import('next-auth/react')
       .then((mod) => mod.getSession())
       .then((sess) => {
@@ -66,19 +73,13 @@ export function MenuDrawer({ isOpen, onClose }: MenuDrawerProps) {
 
   const userRole = (session?.user as any)?.role || 'user';
   const isAdmin = userRole === 'super_admin' || userRole === 'admin';
-
-  const navItems = [
-    { label: 'Galeri', href: '/', icon: Images },
-    { label: 'Berita', href: '/berita', icon: FileText },
-    { label: 'Anggota', href: '/anggota', icon: Users },
-  ];
+  const isHome = pathname === '/';
 
   return (
     <>
-      {/* Glass Menu Drawer Overlay (Google Stitch "More" style) */}
       {isOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/55 flex items-start justify-start p-3 sm:p-4"
+          className="fixed inset-0 z-50 bg-black/55 flex items-start justify-end p-3 sm:p-4"
           onClick={onClose}
           role="dialog"
           aria-modal="true"
@@ -88,21 +89,15 @@ export function MenuDrawer({ isOpen, onClose }: MenuDrawerProps) {
             className="glass-panel w-full max-w-xs rounded-[24px] p-4 text-slate-100 flex flex-col justify-between max-h-[92vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Header */}
             <div className="space-y-4">
+              {/* Header */}
               <div className="flex items-center justify-between pb-3 border-b border-white/10">
                 <Link href="/" onClick={onClose} className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center p-1 shrink-0">
-                    <Image
-                      src="/logo.webp"
-                      alt="Logo SAN Tasikmalaya"
-                      width={36}
-                      height={36}
-                      className="w-full h-full object-contain rounded-lg"
-                    />
+                  <div className="w-10 h-10 rounded-full bg-white/10 border border-white/20 flex items-center justify-center text-xs font-bold tracking-wider text-white shrink-0">
+                    SAN
                   </div>
                   <div className="min-w-0">
-                    <p className="font-bold text-sm text-white truncate">SAN Tasikmalaya</p>
+                    <p className="font-semibold text-sm text-white truncate">SAN Chapter Tasikmalaya</p>
                     <p className="text-[11px] text-slate-400 truncate">Senyum Anak Nusantara</p>
                   </div>
                 </Link>
@@ -111,7 +106,7 @@ export function MenuDrawer({ isOpen, onClose }: MenuDrawerProps) {
                   type="button"
                   onClick={onClose}
                   aria-label="Tutup menu"
-                  className="min-w-[44px] min-h-[44px] rounded-xl glass-pill flex items-center justify-center text-slate-300 hover:text-white cursor-pointer shrink-0"
+                  className="min-w-[44px] min-h-[44px] rounded-full glass-pill flex items-center justify-center text-slate-300 hover:text-white cursor-pointer shrink-0"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -119,23 +114,70 @@ export function MenuDrawer({ isOpen, onClose }: MenuDrawerProps) {
 
               {/* Navigation Links */}
               <nav className="space-y-1.5" aria-label="Menu Utama">
-                {navItems.map((item) => {
-                  const Icon = item.icon;
-                  const active = pathname === item.href;
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={onClose}
-                      className={`min-h-[46px] px-3.5 py-2.5 rounded-2xl flex items-center gap-3 text-sm font-medium ${
-                        active ? 'glass-pill-active' : 'glass-pill text-slate-200'
+                {isHome && onSelectViewMode ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSelectViewMode('book');
+                        onClose();
+                      }}
+                      className={`w-full min-h-[46px] px-3.5 py-2.5 rounded-2xl flex items-center gap-3 text-sm font-medium cursor-pointer text-left ${
+                        viewMode === 'book' ? 'glass-pill-active' : 'glass-pill text-slate-200'
                       }`}
                     >
-                      <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-orange-400' : 'text-slate-400'}`} />
-                      <span>{item.label}</span>
-                    </Link>
-                  );
-                })}
+                      <BookOpen className={`w-4 h-4 shrink-0 ${viewMode === 'book' ? 'text-orange-400' : 'text-slate-400'}`} />
+                      <span>Galeri Buku</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSelectViewMode('grid');
+                        onClose();
+                      }}
+                      className={`w-full min-h-[46px] px-3.5 py-2.5 rounded-2xl flex items-center gap-3 text-sm font-medium cursor-pointer text-left ${
+                        viewMode === 'grid' ? 'glass-pill-active' : 'glass-pill text-slate-200'
+                      }`}
+                    >
+                      <LayoutGrid className={`w-4 h-4 shrink-0 ${viewMode === 'grid' ? 'text-orange-400' : 'text-slate-400'}`} />
+                      <span>Lihat Semua Foto</span>
+                    </button>
+                  </>
+                ) : (
+                  <Link
+                    href="/"
+                    onClick={onClose}
+                    className={`min-h-[46px] px-3.5 py-2.5 rounded-2xl flex items-center gap-3 text-sm font-medium ${
+                      isHome ? 'glass-pill-active' : 'glass-pill text-slate-200'
+                    }`}
+                  >
+                    <BookOpen className={`w-4 h-4 shrink-0 ${isHome ? 'text-orange-400' : 'text-slate-400'}`} />
+                    <span>Galeri</span>
+                  </Link>
+                )}
+
+                <Link
+                  href="/berita"
+                  onClick={onClose}
+                  className={`min-h-[46px] px-3.5 py-2.5 rounded-2xl flex items-center gap-3 text-sm font-medium ${
+                    pathname?.startsWith('/berita') ? 'glass-pill-active' : 'glass-pill text-slate-200'
+                  }`}
+                >
+                  <FileText className={`w-4 h-4 shrink-0 ${pathname?.startsWith('/berita') ? 'text-orange-400' : 'text-slate-400'}`} />
+                  <span>Berita</span>
+                </Link>
+
+                <Link
+                  href="/anggota"
+                  onClick={onClose}
+                  className={`min-h-[46px] px-3.5 py-2.5 rounded-2xl flex items-center gap-3 text-sm font-medium ${
+                    pathname === '/anggota' ? 'glass-pill-active' : 'glass-pill text-slate-200'
+                  }`}
+                >
+                  <Users className={`w-4 h-4 shrink-0 ${pathname === '/anggota' ? 'text-orange-400' : 'text-slate-400'}`} />
+                  <span>Anggota</span>
+                </Link>
 
                 <button
                   type="button"
@@ -163,7 +205,7 @@ export function MenuDrawer({ isOpen, onClose }: MenuDrawerProps) {
                 )}
               </nav>
 
-              {/* Social Media & Direct WhatsApp */}
+              {/* Social Media & WhatsApp */}
               <div className="pt-3 border-t border-white/10 space-y-2">
                 <p className="px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   Sosial & Kontak
@@ -203,7 +245,7 @@ export function MenuDrawer({ isOpen, onClose }: MenuDrawerProps) {
               </div>
             </div>
 
-            {/* Auth Section at Bottom (Destructive Logout separated by thin line) */}
+            {/* Auth Section */}
             <div className="pt-3 mt-4 border-t border-white/10">
               {session ? (
                 <div className="space-y-2">
@@ -234,7 +276,7 @@ export function MenuDrawer({ isOpen, onClose }: MenuDrawerProps) {
         </div>
       )}
 
-      {/* Tentang Kami Glass Modal (Replaces long Contact Form & Pilar Section) */}
+      {/* Tentang Kami Glass Modal */}
       {aboutOpen && (
         <div
           className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"
@@ -249,25 +291,21 @@ export function MenuDrawer({ isOpen, onClose }: MenuDrawerProps) {
           >
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div className="flex items-center gap-3">
-                <Image
-                  src="/logo.webp"
-                  alt="Logo SAN Tasikmalaya"
-                  width={36}
-                  height={36}
-                  className="w-9 h-9 rounded-xl object-contain bg-white/10 p-1"
-                />
+                <div className="w-10 h-10 rounded-full bg-white/10 border border-white/20 flex items-center justify-center text-xs font-bold tracking-wider text-white shrink-0">
+                  SAN
+                </div>
                 <div>
                   <h2 id="about-modal-title" className="font-bold text-base text-white">
-                    Tentang SAN Tasikmalaya
+                    SAN Chapter Tasikmalaya
                   </h2>
-                  <p className="text-xs text-slate-400">Senyum Anak Nusantara Chapter Tasikmalaya</p>
+                  <p className="text-xs text-slate-400">Senyum Anak Nusantara</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setAboutOpen(false)}
                 aria-label="Tutup dialog Tentang Kami"
-                className="min-w-[44px] min-h-[44px] rounded-xl glass-pill flex items-center justify-center text-slate-300 hover:text-white cursor-pointer"
+                className="min-w-[44px] min-h-[44px] rounded-full glass-pill flex items-center justify-center text-slate-300 hover:text-white cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -290,7 +328,7 @@ export function MenuDrawer({ isOpen, onClose }: MenuDrawerProps) {
               </div>
             </div>
 
-            <div className="pt-2 border-t border-white/10 flex flex-col gap-2.5">
+            <div className="pt-2 border-t border-white/10">
               <a
                 href={OFFICIAL_WA}
                 target="_blank"

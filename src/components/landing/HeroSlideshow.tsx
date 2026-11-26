@@ -6,19 +6,10 @@ import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
   Menu,
   Search,
-  LayoutGrid,
-  BookOpen,
-  ChevronLeft,
-  ChevronRight,
-  Play,
-  Pause,
-  Share2,
-  Download,
-  Maximize2,
   X,
   Calendar,
   FolderOpen,
-  Check,
+  ArrowLeft,
 } from 'lucide-react';
 import { getThumbnailUrl } from '@/lib/imageUtils';
 import { MenuDrawer } from '@/components/layout/MenuDrawer';
@@ -37,6 +28,10 @@ export interface GalleryPhoto {
 interface HeroSlideshowProps {
   photos?: GalleryPhoto[];
 }
+
+// Ubah ke true setelah file /public/logo-san.png tersedia
+const USE_SAN_LOGO_IMAGE = false;
+const SAN_LOGO_SRC = '/logo-san.png';
 
 const KEGIATAN_GROUPS = [
   'Bakti Sosial & Pendidikan Anak',
@@ -89,11 +84,11 @@ export function HeroSlideshow({ photos = [] }: HeroSlideshowProps) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
-  const [copiedShare, setCopiedShare] = useState(false);
   const [flipCommand, setFlipCommand] = useState<FlipCommand | null>(null);
   const cmdSeqRef = useRef(0);
+  const progressBarRef = useRef<HTMLDivElement>(null);
+  const scrubbingRef = useRef(false);
 
   const rawItems = photos.length > 0 ? photos : DEFAULT_GALLERY_PHOTOS;
   const allItems = useMemo(
@@ -125,15 +120,12 @@ export function HeroSlideshow({ photos = [] }: HeroSlideshowProps) {
   const safeIndex = items.length > 0 ? Math.min(currentIndex, items.length - 1) : 0;
   const currentPhoto = items[safeIndex] || allItems[0];
 
-  // Trigger animated page flip on book view, or direct jump in lightbox/grid
   const triggerFlip = useCallback(
-    (direction: 'next' | 'prev', isManual: boolean) => {
-      if (isManual) setIsPlaying(false);
+    (direction: 'next' | 'prev') => {
       if (items.length <= 1) return;
-
       if (viewMode === 'book' && !lightboxOpen) {
         cmdSeqRef.current += 1;
-        setFlipCommand({ direction, seq: cmdSeqRef.current, isManual });
+        setFlipCommand({ direction, seq: cmdSeqRef.current });
       } else {
         setCurrentIndex((prev) =>
           direction === 'next' ? (prev + 1) % items.length : (prev - 1 + items.length) % items.length
@@ -143,40 +135,7 @@ export function HeroSlideshow({ photos = [] }: HeroSlideshowProps) {
     [items.length, viewMode, lightboxOpen]
   );
 
-  const handleBookIndexChange = useCallback((nextIndex: number, isManual: boolean) => {
-    if (isManual) setIsPlaying(false);
-    setCurrentIndex(nextIndex);
-  }, []);
-
-  const handleManualInteraction = useCallback(() => {
-    setIsPlaying(false);
-  }, []);
-
-  // Slideshow timer (~3.5s full page flip to next, loop at end)
-  useEffect(() => {
-    if (!isPlaying || shouldReduceMotion || lightboxOpen || viewMode !== 'book' || items.length <= 1) {
-      return;
-    }
-    const timer = setInterval(() => {
-      triggerFlip('next', false);
-    }, 3500);
-    return () => clearInterval(timer);
-  }, [isPlaying, shouldReduceMotion, lightboxOpen, viewMode, items.length, triggerFlip]);
-
-  // Auto-pause when tab becomes inactive (visibilitychange) or lightbox opens
-  useEffect(() => {
-    const handleVisibility = () => {
-      if (document.hidden) setIsPlaying(false);
-    };
-    document.addEventListener('visibilitychange', handleVisibility);
-    return () => document.removeEventListener('visibilitychange', handleVisibility);
-  }, []);
-
-  useEffect(() => {
-    if (lightboxOpen) setIsPlaying(false);
-  }, [lightboxOpen]);
-
-  // Keyboard shortcuts (ArrowLeft, ArrowRight, Space, Escape)
+  // Keyboard navigation: ArrowLeft, ArrowRight, Escape
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (drawerOpen) return;
@@ -184,13 +143,10 @@ export function HeroSlideshow({ photos = [] }: HeroSlideshowProps) {
 
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        triggerFlip('prev', true);
+        triggerFlip('prev');
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
-        triggerFlip('next', true);
-      } else if (e.key === ' ' && !lightboxOpen && viewMode === 'book') {
-        e.preventDefault();
-        if (!shouldReduceMotion) setIsPlaying((prev) => !prev);
+        triggerFlip('next');
       } else if (e.key === 'Escape') {
         if (lightboxOpen) setLightboxOpen(false);
         else if (searchOpen) setSearchOpen(false);
@@ -198,11 +154,22 @@ export function HeroSlideshow({ photos = [] }: HeroSlideshowProps) {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [drawerOpen, triggerFlip, lightboxOpen, viewMode, shouldReduceMotion, searchOpen]);
+  }, [drawerOpen, triggerFlip, lightboxOpen, searchOpen]);
 
-  // Note: BookGalleryStage handles 4-ahead / 2-behind img.decode() preloading directly.
+  // Scrub thin 2px progress indicator line (no bulky knob)
+  const updateIndexFromClientX = useCallback(
+    (clientX: number) => {
+      const bar = progressBarRef.current;
+      if (!bar || items.length <= 1) return;
+      const rect = bar.getBoundingClientRect();
+      const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / Math.max(1, rect.width)));
+      const nextIdx = Math.round(ratio * (items.length - 1));
+      setCurrentIndex(nextIdx);
+    },
+    [items.length]
+  );
 
-  // Group photos per kegiatan for Grid View
+  // Group items per kegiatan for Grid View ("Lihat Semua Foto")
   const groupedItems = useMemo(() => {
     const groups: Record<string, Array<{ photo: GalleryPhoto; globalIndex: number }>> = {};
     items.forEach((photo, idx) => {
@@ -213,40 +180,8 @@ export function HeroSlideshow({ photos = [] }: HeroSlideshowProps) {
     return Object.entries(groups);
   }, [items]);
 
-  const handleShare = async () => {
-    setIsPlaying(false);
-    const shareTitle = currentPhoto?.title || 'Galeri SAN Tasikmalaya';
-    const shareUrl =
-      typeof window !== 'undefined' ? window.location.href : 'https://santasikmalaya.vercel.app';
-    if (typeof navigator !== 'undefined' && navigator.share) {
-      try {
-        await navigator.share({
-          title: shareTitle,
-          text: currentPhoto?.caption || shareTitle,
-          url: shareUrl,
-        });
-        return;
-      } catch {}
-    }
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      await navigator.clipboard.writeText(shareUrl);
-      setCopiedShare(true);
-      setTimeout(() => setCopiedShare(false), 2000);
-    }
-  };
-
-  const handleDownload = () => {
-    setIsPlaying(false);
-    if (!currentPhoto) return;
-    const link = document.createElement('a');
-    link.href = currentPhoto.imageUrl;
-    link.download = `${currentPhoto.id || 'san-tasikmalaya'}.webp`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
-
   const formatCounter = (num: number) => String(num).padStart(2, '0');
+  const progressPercent = items.length > 1 ? (safeIndex / (items.length - 1)) * 100 : 100;
 
   const lightboxTransition = shouldReduceMotion
     ? { duration: 0 }
@@ -254,78 +189,70 @@ export function HeroSlideshow({ photos = [] }: HeroSlideshowProps) {
 
   return (
     <div className="min-h-screen flex flex-col justify-between relative select-none overflow-hidden">
-      {/* 1. TOP BAR GLASS (Unchanged) */}
-      <header className="sticky top-0 z-30 px-3 sm:px-6 pt-3 pb-2">
-        <div className="glass-panel max-w-5xl mx-auto rounded-[22px] px-3 sm:px-4 py-2 flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setIsPlaying(false);
-              setDrawerOpen(true);
-            }}
-            aria-label="Buka menu navigasi"
-            className="min-w-[44px] min-h-[44px] rounded-2xl glass-pill flex items-center justify-center text-slate-100 hover:text-white cursor-pointer shrink-0"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-
-          <div className="flex items-center gap-2.5 min-w-0 text-center">
-            <Image
-              src="/logo.webp"
-              alt="Logo SAN Tasikmalaya"
-              width={30}
-              height={30}
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-contain shrink-0 hidden xs:block"
-            />
-            <div className="min-w-0">
-              <h1 className="font-bold text-sm sm:text-base text-white truncate leading-tight">
-                Galeri SAN Tasikmalaya
-              </h1>
-              <p className="text-[11px] font-medium text-orange-400 leading-tight">
-                {items.length} Foto
-              </p>
-            </div>
+      {/* 1. SUPER CLEAN FLOATING TOP BAR (No big panel box!) */}
+      <header className="relative z-30 w-full max-w-5xl mx-auto px-4 sm:px-6 pt-4 sm:pt-5 pb-2">
+        <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3">
+          {/* Left: SAN circular logo (~40px; easy swap to /logo-san.png) */}
+          <div className="flex items-center">
+            {USE_SAN_LOGO_IMAGE ? (
+              <Image
+                src={SAN_LOGO_SRC}
+                alt="Logo SAN Chapter Tasikmalaya"
+                width={40}
+                height={40}
+                unoptimized
+                className="w-10 h-10 rounded-full object-cover border border-white/15"
+              />
+            ) : (
+              <div
+                aria-label="Logo SAN"
+                className="w-10 h-10 rounded-full bg-white/10 border border-white/20 flex items-center justify-center text-[11px] font-bold tracking-wider text-white shrink-0"
+              >
+                SAN
+              </div>
+            )}
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          {/* Center: Title + Dynamic Photo Count */}
+          <div className="min-w-0 text-center">
+            <h1 className="font-semibold text-sm sm:text-base text-white truncate tracking-tight">
+              SAN Chapter Tasikmalaya
+            </h1>
+            <p className="text-[11px] sm:text-xs text-slate-400 font-medium mt-0.5">
+              {items.length} Foto
+            </p>
+          </div>
+
+          {/* Right: ONLY 2 circular thin-glass buttons (Menu & Search, >= 44px) */}
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => {
-                setIsPlaying(false);
-                setSearchOpen((prev) => !prev);
-              }}
-              aria-label="Cari foto"
-              aria-expanded={searchOpen}
-              className={`min-w-[44px] min-h-[44px] rounded-2xl flex items-center justify-center cursor-pointer ${
-                searchOpen || searchQuery ? 'glass-pill-active' : 'glass-pill text-slate-200 hover:text-white'
-              }`}
+              onClick={() => setDrawerOpen(true)}
+              aria-label="Buka menu"
+              className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full glass-circle-btn flex items-center justify-center text-slate-100 hover:text-white cursor-pointer"
             >
-              <Search className="w-4 h-4" />
+              <Menu className="w-5 h-5" />
             </button>
 
             <button
               type="button"
-              onClick={() => {
-                setIsPlaying(false);
-                setViewMode((prev) => (prev === 'book' ? 'grid' : 'book'));
-              }}
-              aria-label={viewMode === 'book' ? 'Tampilkan Grid per Kegiatan' : 'Tampilkan Buku Jurnal'}
-              title={viewMode === 'book' ? 'Tampilan Grid' : 'Tampilan Buku Jurnal'}
-              className={`min-w-[44px] min-h-[44px] rounded-2xl flex items-center justify-center cursor-pointer ${
-                viewMode === 'grid' ? 'glass-pill-active' : 'glass-pill text-slate-200 hover:text-white'
+              onClick={() => setSearchOpen((prev) => !prev)}
+              aria-label="Cari foto"
+              aria-expanded={searchOpen}
+              className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center cursor-pointer ${
+                searchOpen || searchQuery
+                  ? 'glass-pill-active'
+                  : 'glass-circle-btn text-slate-100 hover:text-white'
               }`}
             >
-              {viewMode === 'book' ? (
-                <LayoutGrid className="w-4 h-4" />
-              ) : (
-                <BookOpen className="w-4 h-4" />
-              )}
+              <Search className="w-[18px] h-[18px]" />
             </button>
           </div>
         </div>
 
+        {/* Collapsible Minimal Search Input */}
         {searchOpen && (
-          <div className="glass-panel max-w-md mx-auto mt-2 rounded-[20px] px-3.5 py-2 flex items-center gap-2">
+          <div className="glass-panel max-w-sm mx-auto mt-3 rounded-full px-4 py-2 flex items-center gap-2">
             <Search className="w-4 h-4 text-slate-400 shrink-0" />
             <input
               type="search"
@@ -334,7 +261,7 @@ export function HeroSlideshow({ photos = [] }: HeroSlideshowProps) {
                 setSearchQuery(e.target.value);
                 setCurrentIndex(0);
               }}
-              placeholder="Cari kegiatan, judul, atau tanggal..."
+              placeholder="Cari foto atau kegiatan..."
               autoFocus
               className="w-full bg-transparent text-sm text-white placeholder:text-slate-400 focus:outline-none"
             />
@@ -343,7 +270,7 @@ export function HeroSlideshow({ photos = [] }: HeroSlideshowProps) {
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Bersihkan pencarian"
-                className="text-xs text-slate-400 hover:text-white px-2 py-1"
+                className="text-xs text-slate-400 hover:text-white px-1.5"
               >
                 Reset
               </button>
@@ -352,72 +279,53 @@ export function HeroSlideshow({ photos = [] }: HeroSlideshowProps) {
         )}
       </header>
 
-      {/* 2. MAIN CENTER CONTENT: APPLE JOURNAL OPEN-BOOK 3D PAGE-FLIP OR GROUPED GRID VIEW */}
+      {/* 2. CENTER: 3D OPEN-BOOK JOURNAL OR GROUPED GRID VIEW ("Lihat Semua Foto") */}
       {items.length === 0 ? (
         <div className="flex-1 flex items-center justify-center p-6">
-          <div className="glass-panel rounded-[24px] p-8 text-center max-w-sm space-y-3">
-            <p className="text-base font-semibold text-white">Foto tidak ditemukan</p>
-            <p className="text-xs text-slate-300">
-              Tidak ada dokumentasi yang cocok dengan kata kunci &quot;{searchQuery}&quot;.
-            </p>
+          <div className="text-center max-w-xs space-y-3">
+            <p className="text-sm font-medium text-white">Foto tidak ditemukan</p>
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              className="min-h-[44px] px-4 py-2 rounded-2xl bg-orange-500 text-slate-950 font-semibold text-xs cursor-pointer"
+              className="min-h-[44px] px-5 py-2 rounded-full glass-circle-btn text-xs font-medium text-white cursor-pointer"
             >
               Tampilkan Semua Foto
             </button>
           </div>
         </div>
       ) : viewMode === 'book' ? (
-        <div className="flex-1 flex flex-col items-center justify-center px-2 sm:px-4 py-2 gap-3 sm:gap-4">
+        <div className="flex-1 flex items-center justify-center px-2 sm:px-4">
           <BookGalleryStage
             items={items}
             currentIndex={safeIndex}
-            onIndexChange={handleBookIndexChange}
-            onOpenLightbox={(photoIdx) => {
-              setIsPlaying(false);
-              setCurrentIndex(photoIdx);
-              setLightboxOpen(true);
-            }}
-            onManualInteraction={handleManualInteraction}
+            onIndexChange={setCurrentIndex}
             flipCommand={flipCommand}
           />
-
-          {/* Active Caption Glass Card */}
-          {currentPhoto && (
-            <div className="glass-panel w-full max-w-lg rounded-[20px] px-4 py-2.5 text-center space-y-0.5">
-              <div className="flex items-center justify-center gap-2 text-[11px] font-medium text-orange-400">
-                <span className="truncate">{currentPhoto.kegiatan}</span>
-                <span>•</span>
-                <span className="shrink-0">{currentPhoto.tanggal}</span>
-              </div>
-              <h2 className="font-bold text-sm sm:text-base text-white truncate">
-                {currentPhoto.title}
-              </h2>
-              {currentPhoto.caption && (
-                <p className="text-xs text-slate-300 line-clamp-1">
-                  {currentPhoto.caption}
-                </p>
-              )}
-            </div>
-          )}
         </div>
       ) : (
-        /* GRID VIEW (Thumbnails grouped per kegiatan) */
-        <div className="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-6 py-4 pb-28 space-y-8">
+        /* GRID VIEW (Opened from Menu Drawer -> "Lihat Semua Foto") */
+        <div className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-4 pb-12 space-y-7">
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => setViewMode('book')}
+              className="min-h-[44px] px-4 rounded-full glass-circle-btn inline-flex items-center gap-2 text-xs font-medium text-slate-200 hover:text-white cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4 text-orange-400" />
+              <span>Kembali ke Buku</span>
+            </button>
+          </div>
+
           {groupedItems.map(([kegiatanName, groupPhotos]) => (
             <section key={kegiatanName} className="space-y-3">
               <div className="flex items-center justify-between border-b border-white/10 pb-2">
                 <div className="flex items-center gap-2">
                   <FolderOpen className="w-4 h-4 text-orange-400 shrink-0" />
-                  <h2 className="font-bold text-sm sm:text-base text-white">
+                  <h2 className="font-semibold text-sm sm:text-base text-white">
                     {kegiatanName}
                   </h2>
                 </div>
-                <span className="text-xs text-slate-400 font-medium">
-                  {groupPhotos.length} Foto
-                </span>
+                <span className="text-xs text-slate-400">{groupPhotos.length} Foto</span>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
@@ -429,7 +337,7 @@ export function HeroSlideshow({ photos = [] }: HeroSlideshowProps) {
                       setCurrentIndex(globalIndex);
                       setLightboxOpen(true);
                     }}
-                    className="group relative aspect-[3/4] rounded-[20px] overflow-hidden border border-white/12 bg-slate-900 text-left cursor-pointer focus-visible:ring-2 focus-visible:ring-orange-500"
+                    className="relative aspect-[3/4] rounded-[16px] overflow-hidden border border-white/10 bg-slate-900 text-left cursor-pointer"
                   >
                     <Image
                       src={photo.thumbUrl || getThumbnailUrl(photo.imageUrl)}
@@ -441,13 +349,9 @@ export function HeroSlideshow({ photos = [] }: HeroSlideshowProps) {
                       sizes="(max-width: 640px) 46vw, (max-width: 1024px) 30vw, 230px"
                       className="w-full h-full object-cover"
                     />
-                    <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/85 via-black/45 to-transparent">
-                      <p className="text-[10px] font-medium text-orange-300 truncate">
-                        {photo.tanggal}
-                      </p>
-                      <p className="text-xs font-semibold text-white truncate">
-                        {photo.title}
-                      </p>
+                    <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/80 via-black/40 to-transparent">
+                      <p className="text-[10px] text-orange-300 truncate">{photo.tanggal}</p>
+                      <p className="text-xs font-medium text-white truncate">{photo.title}</p>
                     </div>
                   </button>
                 ))}
@@ -457,196 +361,115 @@ export function HeroSlideshow({ photos = [] }: HeroSlideshowProps) {
         </div>
       )}
 
-      {/* 3. BOTTOM CONTROL BAR GLASS (Floating — Mobile 2-row spacious slider, Desktop single row) */}
-      {items.length > 0 && (
-        <div className="sticky bottom-0 z-30 px-3 sm:px-6 pb-3 pt-1">
-          <div className="glass-panel max-w-2xl mx-auto rounded-[22px] px-3 sm:px-4 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
-            {/* Progress Slider + Counter (Full width top row on mobile, center flex-1 on desktop) */}
-            <div className="flex items-center gap-2.5 w-full sm:order-2 sm:flex-1 min-w-0 px-1 sm:px-0">
-              <span className="text-xs font-mono font-semibold text-slate-200 whitespace-nowrap">
-                {formatCounter(safeIndex + 1)} / {formatCounter(items.length)}
-              </span>
+      {/* 3. SUPER CLEAN BOTTOM AREA (Thin 2px Progress Line + Small Counter + SENYUM ANAK NUSANTARA) */}
+      <footer className="relative z-20 w-full px-4 pt-2 pb-5 sm:pb-7 flex flex-col items-center gap-3.5">
+        {viewMode === 'book' && items.length > 0 && (
+          <div className="flex flex-col items-center gap-1.5">
+            <span className="text-[11px] font-mono tracking-wider text-white/70">
+              {formatCounter(safeIndex + 1)} / {formatCounter(items.length)}
+            </span>
 
-              <input
-                type="range"
-                min={0}
-                max={Math.max(0, items.length - 1)}
-                value={safeIndex}
-                onChange={(e) => {
-                  setIsPlaying(false);
-                  setCurrentIndex(Number(e.target.value));
-                }}
-                aria-label="Slider navigasi foto"
-                className="gallery-slider w-full cursor-pointer"
-              />
-            </div>
-
-            {/* Action Buttons Row on mobile, split left/right on desktop via contents */}
-            <div className="flex items-center justify-between gap-2 w-full sm:contents">
-              <div className="flex items-center gap-1 shrink-0 sm:order-1">
-                <button
-                  type="button"
-                  onClick={() => triggerFlip('prev', true)}
-                  aria-label="Halaman sebelumnya"
-                  className="min-w-[44px] min-h-[44px] rounded-2xl glass-pill flex items-center justify-center text-slate-200 hover:text-white cursor-pointer"
-                >
-                  <ChevronLeft className="w-5 h-5" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (shouldReduceMotion) return;
-                    if (viewMode !== 'book') setViewMode('book');
-                    setIsPlaying((prev) => !prev);
-                  }}
-                  aria-label={isPlaying ? 'Jeda slideshow' : 'Putar slideshow'}
-                  className={`min-w-[44px] min-h-[44px] rounded-2xl flex items-center justify-center cursor-pointer ${
-                    isPlaying
-                      ? 'bg-orange-500 text-slate-950 font-bold'
-                      : 'glass-pill text-slate-100 hover:text-white'
-                  }`}
-                >
-                  {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => triggerFlip('next', true)}
-                  aria-label="Halaman berikutnya"
-                  className="min-w-[44px] min-h-[44px] rounded-2xl glass-pill flex items-center justify-center text-slate-200 hover:text-white cursor-pointer"
-                >
-                  <ChevronRight className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div className="flex items-center gap-1 shrink-0 sm:order-3">
-                <button
-                  type="button"
-                  onClick={handleShare}
-                  aria-label="Bagikan foto"
-                  title="Bagikan"
-                  className="min-w-[44px] min-h-[44px] rounded-2xl glass-pill flex items-center justify-center text-slate-200 hover:text-white cursor-pointer"
-                >
-                  {copiedShare ? (
-                    <Check className="w-4 h-4 text-emerald-400" />
-                  ) : (
-                    <Share2 className="w-4 h-4" />
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleDownload}
-                  aria-label="Unduh foto"
-                  title="Unduh Foto"
-                  className="min-w-[44px] min-h-[44px] rounded-2xl glass-pill flex items-center justify-center text-slate-200 hover:text-white cursor-pointer"
-                >
-                  <Download className="w-4 h-4" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsPlaying(false);
-                    setLightboxOpen(true);
-                  }}
-                  aria-label="Layar penuh"
-                  title="Layar Penuh"
-                  className="min-w-[44px] min-h-[44px] rounded-2xl glass-pill flex items-center justify-center text-slate-200 hover:text-white cursor-pointer"
-                >
-                  <Maximize2 className="w-4 h-4" />
-                </button>
+            {/* Draggable 2px thin progress indicator without bulky knob */}
+            <div
+              ref={progressBarRef}
+              role="slider"
+              tabIndex={0}
+              aria-label="Progres halaman galeri"
+              aria-valuemin={1}
+              aria-valuemax={items.length}
+              aria-valuenow={safeIndex + 1}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowLeft') triggerFlip('prev');
+                else if (e.key === 'ArrowRight') triggerFlip('next');
+              }}
+              onPointerDown={(e) => {
+                scrubbingRef.current = true;
+                try {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                } catch {}
+                updateIndexFromClientX(e.clientX);
+              }}
+              onPointerMove={(e) => {
+                if (!scrubbingRef.current) return;
+                updateIndexFromClientX(e.clientX);
+              }}
+              onPointerUp={(e) => {
+                scrubbingRef.current = false;
+                try {
+                  if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                    e.currentTarget.releasePointerCapture(e.pointerId);
+                  }
+                } catch {}
+              }}
+              onPointerCancel={() => {
+                scrubbingRef.current = false;
+              }}
+              className="w-[220px] sm:w-[260px] h-7 flex items-center cursor-pointer touch-none"
+            >
+              <div className="w-full h-[2px] rounded-full bg-white/15 overflow-hidden">
+                <div
+                  className="h-full bg-orange-400/90 rounded-full"
+                  style={{ width: `${Math.max(4, progressPercent)}%` }}
+                />
               </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* 4. MENU DRAWER GLASS */}
-      <MenuDrawer isOpen={drawerOpen} onClose={() => setDrawerOpen(false)} />
+        <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.26em] text-white/60 whitespace-nowrap font-medium">
+          SENYUM ANAK NUSANTARA
+        </p>
+      </footer>
 
-      {/* 5. LIGHTBOX FULLSCREEN (Framer Motion only on transform & opacity) */}
+      {/* 4. GLASS MENU DRAWER (Contains "Lihat Semua Foto" Grid toggle) */}
+      <MenuDrawer
+        isOpen={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        viewMode={viewMode}
+        onSelectViewMode={(mode) => {
+          setViewMode(mode);
+          setLightboxOpen(false);
+        }}
+      />
+
+      {/* 5. SIMPLE LIGHTBOX FULLSCREEN (Opened when tapping a photo in Grid View) */}
       <AnimatePresence>
         {lightboxOpen && currentPhoto && (
           <motion.div
             initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
             animate={{ opacity: 1 }}
-            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0 }}
+            exit={{ opacity: 0 }}
             transition={lightboxTransition}
             style={{ willChange: 'opacity' }}
-            className="fixed inset-0 z-50 bg-black/92 flex flex-col justify-between p-3 sm:p-6"
+            className="fixed inset-0 z-50 bg-black/92 flex flex-col justify-between p-4 sm:p-6"
             onClick={() => setLightboxOpen(false)}
             role="dialog"
             aria-modal="true"
             aria-label={currentPhoto.title}
           >
-            <div
-              className="glass-panel max-w-4xl w-full mx-auto rounded-[20px] px-4 py-2.5 flex items-center justify-between gap-3"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-orange-400 truncate">
-                  {currentPhoto.kegiatan}
-                </p>
-                <h3 className="text-sm sm:text-base font-bold text-white truncate">
-                  {currentPhoto.title}
-                </h3>
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                <span className="text-xs font-mono text-slate-300 px-2 hidden sm:inline">
-                  {formatCounter(safeIndex + 1)} / {formatCounter(items.length)}
-                </span>
-                <button
-                  type="button"
-                  onClick={handleShare}
-                  aria-label="Bagikan foto"
-                  className="min-w-[44px] min-h-[44px] rounded-xl glass-pill flex items-center justify-center text-slate-200 hover:text-white cursor-pointer"
-                >
-                  {copiedShare ? (
-                    <Check className="w-4 h-4 text-emerald-400" />
-                  ) : (
-                    <Share2 className="w-4 h-4" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDownload}
-                  aria-label="Unduh foto"
-                  className="min-w-[44px] min-h-[44px] rounded-xl glass-pill flex items-center justify-center text-slate-200 hover:text-white cursor-pointer"
-                >
-                  <Download className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLightboxOpen(false)}
-                  aria-label="Tutup layar penuh"
-                  className="min-w-[44px] min-h-[44px] rounded-xl glass-pill flex items-center justify-center text-slate-200 hover:text-white cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
+            <div className="max-w-4xl w-full mx-auto flex items-center justify-between gap-3">
+              <span className="text-xs font-mono text-white/70">
+                {formatCounter(safeIndex + 1)} / {formatCounter(items.length)}
+              </span>
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(false)}
+                aria-label="Tutup foto"
+                className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full glass-circle-btn flex items-center justify-center text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
 
             <motion.div
-              initial={shouldReduceMotion ? { scale: 1, opacity: 1 } : { scale: 0.95, opacity: 0 }}
+              initial={shouldReduceMotion ? { scale: 1, opacity: 1 } : { scale: 0.96, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              exit={shouldReduceMotion ? { scale: 1, opacity: 0 } : { scale: 0.95, opacity: 0 }}
+              exit={shouldReduceMotion ? { scale: 1, opacity: 0 } : { scale: 0.96, opacity: 0 }}
               transition={lightboxTransition}
               style={{ willChange: 'transform, opacity' }}
               className="relative flex-1 max-w-4xl w-full mx-auto my-3 flex items-center justify-center overflow-hidden"
               onClick={(e) => e.stopPropagation()}
             >
-              <button
-                type="button"
-                onClick={() => triggerFlip('prev', true)}
-                aria-label="Foto sebelumnya"
-                className="absolute left-2 z-10 min-w-[44px] min-h-[44px] rounded-2xl glass-panel flex items-center justify-center text-white cursor-pointer"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </button>
-
               <Image
                 src={currentPhoto.imageUrl}
                 alt={currentPhoto.title}
@@ -655,33 +478,24 @@ export function HeroSlideshow({ photos = [] }: HeroSlideshowProps) {
                 unoptimized={currentPhoto.imageUrl.startsWith('/images/')}
                 quality={80}
                 sizes="(max-width: 1024px) 95vw, 850px"
-                className="max-h-[68vh] w-auto h-auto object-contain rounded-2xl"
+                className="max-h-[72vh] w-auto h-auto object-contain rounded-2xl"
               />
-
-              <button
-                type="button"
-                onClick={() => triggerFlip('next', true)}
-                aria-label="Foto berikutnya"
-                className="absolute right-2 z-10 min-w-[44px] min-h-[44px] rounded-2xl glass-panel flex items-center justify-center text-white cursor-pointer"
-              >
-                <ChevronRight className="w-5 h-5" />
-              </button>
             </motion.div>
 
             <div
-              className="glass-panel max-w-2xl w-full mx-auto rounded-[20px] px-4 py-3 text-center space-y-1"
+              className="max-w-xl w-full mx-auto text-center space-y-1 pb-2"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-center gap-2 text-xs text-orange-400 font-medium">
                 <span>{currentPhoto.kegiatan}</span>
                 <span>•</span>
-                <span className="flex items-center gap-1">
+                <span className="inline-flex items-center gap-1">
                   <Calendar className="w-3.5 h-3.5" />
                   {currentPhoto.tanggal}
                 </span>
               </div>
               {currentPhoto.caption && (
-                <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
                   {currentPhoto.caption}
                 </p>
               )}

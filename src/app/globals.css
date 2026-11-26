@@ -4,7 +4,6 @@
   --background: #080c17;
   --foreground: #f8fafc;
   --accent: #f97316;
-  --accent-light: #fb923c;
   color-scheme: dark;
 }
 
@@ -26,38 +25,56 @@ body {
   overflow-x: hidden;
 }
 
-/* Google Stitch "More" Menu Reference Glass Surface */
+/* Glass surface ONLY for Drawer Menu & modal overlays (small blur 8-12px + solid fallback) */
 .glass-panel {
-  background-color: rgba(20, 24, 40, 0.58);
+  background-color: rgba(20, 24, 40, 0.62);
   background-image: linear-gradient(
     180deg,
     rgba(255, 255, 255, 0.08) 0%,
-    rgba(255, 255, 255, 0.01) 28%,
+    rgba(255, 255, 255, 0.01) 26%,
     rgba(255, 255, 255, 0) 100%
   );
   border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
-  backdrop-filter: blur(16px) saturate(140%);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  -webkit-backdrop-filter: blur(11px) saturate(130%);
+  backdrop-filter: blur(11px) saturate(130%);
 }
 
-/* Mobile blur optimization: 8px radius on mobile viewports to avoid GPU jank */
+/* Thin glass circular icon button (Top Bar menu & search) */
+.glass-circle-btn {
+  background-color: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  -webkit-backdrop-filter: blur(10px) saturate(125%);
+  backdrop-filter: blur(10px) saturate(125%);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.glass-circle-btn:hover,
+.glass-circle-btn:focus-visible {
+  background-color: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
 @media (max-width: 768px) {
-  .glass-panel {
+  .glass-panel,
+  .glass-circle-btn {
     -webkit-backdrop-filter: blur(8px) saturate(120%);
     backdrop-filter: blur(8px) saturate(120%);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
   }
 }
 
-/* Fallback for browsers without backdrop-filter support */
+/* Solid semi-transparent fallback when backdrop-filter is unsupported */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .glass-panel {
     background-color: rgba(18, 22, 36, 0.94);
   }
+  .glass-circle-btn {
+    background-color: rgba(24, 30, 48, 0.92);
+  }
 }
 
-/* Subtle glass pill for interactive items inside glass panels */
+/* Interactive pill inside Menu Drawer */
 .glass-pill {
   background-color: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -76,41 +93,11 @@ body {
   color: #fff7ed;
 }
 
-/* High-visibility accessible focus ring */
 button:focus-visible,
 a:focus-visible,
 input:focus-visible {
   outline: 2px solid #f97316;
   outline-offset: 2px;
-}
-
-/* Custom Range Slider for Bottom Bar */
-input[type="range"].gallery-slider {
-  -webkit-appearance: none;
-  appearance: none;
-  background: rgba(255, 255, 255, 0.16);
-  height: 5px;
-  border-radius: 999px;
-}
-
-input[type="range"].gallery-slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: #f97316;
-  border: 2px solid #ffffff;
-  cursor: pointer;
-}
-
-input[type="range"].gallery-slider::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: #f97316;
-  border: 2px solid #ffffff;
-  cursor: pointer;
 }
 
 @media (prefers-reduced-motion: reduce) {
