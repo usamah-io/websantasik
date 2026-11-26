@@ -122,6 +122,59 @@ input:focus-visible {
   outline-offset: 2px;
 }
 
+/* Responsive Top Bar layout: 2 tidy rows on mobile portrait, 1 symmetric row on desktop & phone landscape */
+.gallery-header-portrait {
+  display: flex;
+  flex-direction: column;
+}
+.gallery-header-wide {
+  display: none;
+}
+
+@media (min-width: 768px), (orientation: landscape) and (min-width: 560px) {
+  .gallery-header-portrait {
+    display: none;
+  }
+  .gallery-header-wide {
+    display: grid;
+    grid-template-columns: minmax(92px, 1fr) minmax(0, 2.2fr) minmax(92px, 1fr);
+    align-items: center;
+    gap: 0.75rem;
+  }
+}
+
+/* Safe-area aware header & footer paddings */
+.gallery-header-safe {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 12px);
+  padding-left: max(env(safe-area-inset-left, 0px), 18px);
+  padding-right: max(env(safe-area-inset-right, 0px), 18px);
+  padding-bottom: 4px;
+}
+
+.gallery-footer-safe {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 14px);
+  padding-left: max(env(safe-area-inset-left, 0px), 16px);
+  padding-right: max(env(safe-area-inset-right, 0px), 16px);
+}
+
+.gallery-progress-gap {
+  margin-top: 22px;
+}
+
+/* Extra-compact vertical rhythm on short mobile landscape viewports (e.g. 667x375, 844x390) */
+@media (orientation: landscape) and (max-height: 500px) {
+  .gallery-header-safe {
+    padding-top: calc(env(safe-area-inset-top, 0px) + 6px);
+    padding-bottom: 2px;
+  }
+  .gallery-footer-safe {
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 6px);
+  }
+  .gallery-progress-gap {
+    margin-top: 10px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,

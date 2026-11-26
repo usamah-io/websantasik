@@ -101,6 +101,7 @@ export function BookGalleryStage({
 }: BookGalleryStageProps) {
   const shouldReduceMotion = useReducedMotion();
   const [isDesktopSpread, setIsDesktopSpread] = useState(false);
+  const [isCompactLandscape, setIsCompactLandscape] = useState(false);
   const [poolReady, setPoolReady] = useState(false);
 
   // Direct DOM refs for zero-overhead 60fps compositor-only updates
@@ -129,11 +130,19 @@ export function BookGalleryStage({
   } | null>(null);
 
   useEffect(() => {
-    const mq = window.matchMedia('(min-width: 768px)');
-    const update = () => setIsDesktopSpread(mq.matches);
+    const mqSpread = window.matchMedia('(min-width: 768px), (orientation: landscape) and (min-width: 560px)');
+    const mqCompactLandscape = window.matchMedia('(orientation: landscape) and (max-height: 500px)');
+    const update = () => {
+      setIsDesktopSpread(mqSpread.matches);
+      setIsCompactLandscape(mqCompactLandscape.matches);
+    };
     update();
-    mq.addEventListener('change', update);
-    return () => mq.removeEventListener('change', update);
+    mqSpread.addEventListener('change', update);
+    mqCompactLandscape.addEventListener('change', update);
+    return () => {
+      mqSpread.removeEventListener('change', update);
+      mqCompactLandscape.removeEventListener('change', update);
+    };
   }, []);
 
   const totalItems = items.length;
@@ -631,12 +640,16 @@ export function BookGalleryStage({
 
   const ambientTint = AMBIENT_GLOW_PALETTE[safeIndex % AMBIENT_GLOW_PALETTE.length];
 
-  // ==================== DESKTOP / TABLET 2-PAGE PERSISTENT SHEET SPREAD ====================
+  // ==================== DESKTOP / TABLET / LANDSCAPE PHONE 2-PAGE SPREAD ====================
   if (isDesktopSpread) {
     const insideLeftCoverPhoto = items[0];
     const insideRightBackPhoto = items[(totalSpreads - 1) * 2 + 1];
 
-    const leftStackCount = Math.min(8, currentSpread);
+    const maxStackEdges = isCompactLandscape ? 5 : 8;
+    const stackStepPx = isCompactLandscape ? 8 : 13;
+    const stackEdgeWidth = isCompactLandscape ? '28px' : '44px';
+
+    const leftStackCount = Math.min(maxStackEdges, currentSpread);
     const leftStackSpreads = Array.from({ length: leftStackCount }, (_, idx) => {
       const step = idx + 1;
       const spreadIdx = currentSpread - step;
@@ -644,7 +657,7 @@ export function BookGalleryStage({
     });
 
     const rightRemaining = Math.max(0, totalSpreads - 1 - currentSpread);
-    const rightStackCount = Math.min(8, rightRemaining);
+    const rightStackCount = Math.min(maxStackEdges, rightRemaining);
     const rightStackSpreads = Array.from({ length: rightStackCount }, (_, idx) => {
       const step = idx + 1;
       const spreadIdx = currentSpread + step;
@@ -657,7 +670,9 @@ export function BookGalleryStage({
 
     return (
       <div
-        className="relative w-full max-w-6xl mx-auto flex items-center justify-center py-4 px-16 md:px-24 select-none"
+        className={`relative w-full max-w-6xl mx-auto flex items-center justify-center select-none ${
+          isCompactLandscape ? 'py-1 px-12' : 'py-3 px-16 md:px-24'
+        }`}
         style={{ perspective: '2200px' }}
       >
         {/* Subtle ambient tint behind the book (pure CSS gradient, smooth opacity crossfade) */}
@@ -675,22 +690,31 @@ export function BookGalleryStage({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerEnd}
           onPointerCancel={handlePointerEnd}
-          className="relative w-full max-w-[740px] aspect-[16/10] touch-pan-y cursor-grab active:cursor-grabbing"
-          style={{ transformStyle: 'preserve-3d' }}
+          className="relative aspect-[16/10] touch-pan-y cursor-grab active:cursor-grabbing"
+          style={{
+            transformStyle: 'preserve-3d',
+            width: isCompactLandscape
+              ? 'min(calc(100vw - 110px), calc(58dvh * 1.6), 540px)'
+              : 'min(calc(100vw - 140px), calc(62dvh * 1.6), 740px)',
+          }}
           aria-label={`Spread buku halaman ${currentSpread + 1} dari ${totalSpreads}. Ketuk sisi kiri untuk sebelumnya atau sisi kanan untuk berikutnya.`}
         >
-          {/* Depth below book: soft blurred dark ellipse slightly wider than book + faint white reflection (8-10%) */}
+          {/* Depth below book: soft blurred dark ellipse slightly wider than book + faint white reflection (8-10%, ~40px) */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -inset-x-[5%] -bottom-7 h-12 rounded-full"
+            className={`pointer-events-none absolute -inset-x-[5%] rounded-full ${
+              isCompactLandscape ? '-bottom-4 h-7' : '-bottom-7 h-12'
+            }`}
             style={{
               background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.74) 0%, rgba(0,0,0,0) 70%)',
-              filter: 'blur(14px)',
+              filter: isCompactLandscape ? 'blur(10px)' : 'blur(14px)',
             }}
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-1 top-[100.5%] h-11 rounded-b-[18px]"
+            className={`pointer-events-none absolute inset-x-1 top-[100.5%] rounded-b-[18px] ${
+              isCompactLandscape ? 'h-6' : 'h-10'
+            }`}
             style={{
               background:
                 'linear-gradient(180deg, rgba(255,255,255,0.09) 0%, rgba(255,255,255,0.025) 45%, rgba(255,255,255,0) 100%)',
@@ -699,7 +723,7 @@ export function BookGalleryStage({
             }}
           />
 
-          {/* LEFT FANNED STACK (Max 8 thin angled page edges) */}
+          {/* LEFT FANNED STACK */}
           {leftStackSpreads.map(({ step, spreadIdx, photo }) => {
             if (!photo) return null;
             return (
@@ -713,8 +737,8 @@ export function BookGalleryStage({
                 }}
                 aria-label={`Buka halaman ${spreadIdx * 2 + 1}: ${photo.title}`}
                 style={{
-                  right: `calc(100% + ${(step - 1) * 13}px)`,
-                  width: '44px',
+                  right: `calc(100% + ${(step - 1) * stackStepPx}px)`,
+                  width: stackEdgeWidth,
                   transformOrigin: 'right center',
                   transform: `translate3d(0px, 0px, ${-step * 12}px) rotateY(${66 + step * 1.1}deg)`,
                   zIndex: 12 - step,
@@ -727,7 +751,7 @@ export function BookGalleryStage({
             );
           })}
 
-          {/* RIGHT FANNED STACK (Max 8 thin angled page edges) */}
+          {/* RIGHT FANNED STACK */}
           {rightStackSpreads.map(({ step, spreadIdx, photo }) => {
             if (!photo) return null;
             return (
@@ -741,8 +765,8 @@ export function BookGalleryStage({
                 }}
                 aria-label={`Buka halaman ${spreadIdx * 2 + 1}: ${photo.title}`}
                 style={{
-                  left: `calc(100% + ${(step - 1) * 13}px)`,
-                  width: '44px',
+                  left: `calc(100% + ${(step - 1) * stackStepPx}px)`,
+                  width: stackEdgeWidth,
                   transformOrigin: 'left center',
                   transform: `translate3d(0px, 0px, ${-step * 12}px) rotateY(${-(66 + step * 1.1)}deg)`,
                   zIndex: 12 - step,
@@ -881,18 +905,19 @@ export function BookGalleryStage({
   }
 
   // ==================== MOBILE PORTRAIT PERSISTENT SHEETS (Spine on Left) ====================
-  const mobileLeftCount = Math.min(4, safeIndex);
-  const mobileRightCount = Math.min(4, Math.max(0, totalItems - 1 - safeIndex));
+  // Max 5 visible thin side sheets per side (apparent width ~4-5px each -> ~21.5px total protrusion -> >=14px screen-edge margin at 360-430px)
+  const mobileLeftCount = Math.min(5, safeIndex);
+  const mobileRightCount = Math.min(5, Math.max(0, totalItems - 1 - safeIndex));
 
   return (
     <div
-      className="relative w-full flex items-center justify-center py-3 px-8 select-none overflow-hidden"
+      className="relative w-full flex items-center justify-center select-none overflow-visible"
       style={{ perspective: '1900px' }}
     >
-      {/* Subtle ambient tint behind mobile book */}
+      {/* Subtle ambient glow behind mobile book (static radial gradient, smooth opacity crossfade) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-4 -inset-y-4 transition-opacity duration-500"
+        className="pointer-events-none absolute inset-x-2 -inset-y-8 transition-opacity duration-500"
         style={{
           background: `radial-gradient(ellipse 68% 58% at 50% 48%, ${ambientTint} 0%, rgba(0,0,0,0) 74%)`,
         }}
@@ -904,31 +929,36 @@ export function BookGalleryStage({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerEnd}
         onPointerCancel={handlePointerEnd}
-        className="relative w-[78vw] max-w-[320px] aspect-[3/4] touch-pan-y cursor-grab active:cursor-grabbing"
-        style={{ transformStyle: 'preserve-3d' }}
+        className="relative aspect-[3/4] touch-pan-y cursor-grab active:cursor-grabbing"
+        style={{
+          transformStyle: 'preserve-3d',
+          width: 'min(80vw, calc(62dvh * 0.75), 352px)',
+          maxHeight: '62dvh',
+        }}
         aria-label={`Halaman jurnal ${safeIndex + 1} dari ${totalItems}. Geser atau ketuk sisi kiri dan kanan untuk membalik halaman.`}
       >
-        {/* Depth below mobile book: blurred dark ellipse + faint white reflection (~9%) */}
+        {/* Depth below mobile book: blurred dark ellipse slightly wider than book + faint white reflection (8-10%, ~40px) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -inset-x-[7%] -bottom-6 h-10 rounded-full"
+          className="pointer-events-none absolute -inset-x-[8%] -bottom-6 h-11 rounded-full"
           style={{
-            background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0) 72%)',
-            filter: 'blur(12px)',
+            background:
+              'radial-gradient(ellipse at center, rgba(0,0,0,0.78) 0%, rgba(0,0,0,0.28) 46%, rgba(0,0,0,0) 74%)',
+            filter: 'blur(13px)',
           }}
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-1 top-[100.5%] h-9 rounded-b-[16px]"
+          className="pointer-events-none absolute inset-x-1 top-[100.5%] h-10 rounded-b-[16px]"
           style={{
             background:
-              'linear-gradient(180deg, rgba(255,255,255,0.09) 0%, rgba(255,255,255,0.02) 48%, rgba(255,255,255,0) 100%)',
-            maskImage: 'linear-gradient(90deg, transparent 0%, black 10%, black 90%, transparent 100%)',
-            WebkitMaskImage: 'linear-gradient(90deg, transparent 0%, black 10%, black 90%, transparent 100%)',
+              'linear-gradient(180deg, rgba(255,255,255,0.095) 0%, rgba(255,255,255,0.028) 46%, rgba(255,255,255,0) 100%)',
+            maskImage: 'linear-gradient(90deg, transparent 0%, black 12%, black 88%, transparent 100%)',
+            WebkitMaskImage: 'linear-gradient(90deg, transparent 0%, black 12%, black 88%, transparent 100%)',
           }}
         />
 
-        {/* LEFT THIN STACK */}
+        {/* LEFT THIN STACK (max 5 sheets, apparent width ~4-5px per sheet, guaranteed >=14px margin from screen edge) */}
         {Array.from({ length: mobileLeftCount }, (_, idx) => {
           const step = idx + 1;
           const targetIdx = safeIndex - step;
@@ -945,21 +975,21 @@ export function BookGalleryStage({
               }}
               aria-label={`Ke foto ${targetIdx + 1}`}
               style={{
-                right: `calc(100% + ${(step - 1) * 7}px)`,
-                width: '26px',
+                right: `calc(100% + ${(step - 1) * 4.5}px)`,
+                width: '15px',
                 transformOrigin: 'right center',
-                transform: `translate3d(0px, 0px, ${-step * 8}px) rotateY(${68 + step * 1.2}deg)`,
+                transform: `translate3d(0px, 0px, ${-step * 6}px) rotateY(${68 + step * 1.4}deg)`,
                 zIndex: 10 - step,
               }}
-              className="absolute top-[2%] bottom-[2%] rounded-l-[6px] overflow-hidden bg-slate-900 cursor-pointer"
+              className="absolute top-[2%] bottom-[2%] rounded-l-[5px] overflow-hidden bg-slate-900 cursor-pointer"
             >
               <MemoStackThumb src={getThumbSrc(photo)} />
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-l from-black/55 to-white/15 border-l border-white/20" />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-l from-black/55 to-white/15 border-l border-white/22" />
             </button>
           );
         })}
 
-        {/* RIGHT THIN STACK */}
+        {/* RIGHT THIN STACK (max 5 sheets, apparent width ~4-5px per sheet, guaranteed >=14px margin from screen edge) */}
         {Array.from({ length: mobileRightCount }, (_, idx) => {
           const step = idx + 1;
           const targetIdx = safeIndex + step;
@@ -976,16 +1006,16 @@ export function BookGalleryStage({
               }}
               aria-label={`Ke foto ${targetIdx + 1}`}
               style={{
-                left: `calc(100% + ${(step - 1) * 7}px)`,
-                width: '26px',
+                left: `calc(100% + ${(step - 1) * 4.5}px)`,
+                width: '15px',
                 transformOrigin: 'left center',
-                transform: `translate3d(0px, 0px, ${-step * 8}px) rotateY(${-(68 + step * 1.2)}deg)`,
+                transform: `translate3d(0px, 0px, ${-step * 6}px) rotateY(${-(68 + step * 1.4)}deg)`,
                 zIndex: 10 - step,
               }}
-              className="absolute top-[2%] bottom-[2%] rounded-r-[6px] overflow-hidden bg-slate-900 cursor-pointer"
+              className="absolute top-[2%] bottom-[2%] rounded-r-[5px] overflow-hidden bg-slate-900 cursor-pointer"
             >
               <MemoStackThumb src={getThumbSrc(photo)} />
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/55 to-white/15 border-r border-white/20" />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/55 to-white/15 border-r border-white/22" />
             </button>
           );
         })}
@@ -1032,8 +1062,11 @@ export function BookGalleryStage({
                   alt={photo.title}
                   isFirst={sheetIdx === 0}
                 />
-                <div className="absolute inset-y-0 left-0 w-9 bg-gradient-to-r from-black/60 via-black/20 to-transparent" />
+                {/* Page curvature shading: narrow spine shadow on left + soft inner ridge sheen + thin highlight on right */}
+                <div className="absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-black/58 via-black/18 to-transparent" />
                 <div className="absolute inset-y-0 left-0 w-[2px] bg-black/80" />
+                <div className="absolute inset-y-0 left-[18px] w-4 bg-gradient-to-r from-transparent via-white/[0.07] to-transparent" />
+                <div className="absolute inset-y-0 right-0 w-3 bg-gradient-to-l from-white/18 via-white/[0.05] to-transparent border-r border-white/15" />
                 <div
                   ref={(el) => {
                     if (el) shadowFrontRefs.current.set(sheetIdx, el);

@@ -19,12 +19,53 @@ export function HomeAlbumsView({ albums }: HomeAlbumsViewProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   return (
-    <div className="min-h-screen flex flex-col justify-between relative select-none overflow-hidden">
-      {/* FLOATING TOP BAR (No big container box) */}
-      <header className="relative z-30 w-full max-w-5xl mx-auto px-4 sm:px-6 pt-4 sm:pt-5 pb-2">
-        <div className="grid grid-cols-[44px_1fr_44px] items-center gap-3">
-          {/* Left: SAN circular logo (~40px) */}
-          <div className="flex items-center">
+    <div className="min-h-[100dvh] flex flex-col justify-between relative select-none overflow-x-hidden">
+      {/* FLOATING TOP BAR (safe-area aware, 2 tidy rows on mobile portrait, 1 row on wide) */}
+      <header className="gallery-header-safe relative z-30 w-full max-w-5xl mx-auto">
+        {/* Mobile portrait: 2 rows */}
+        <div className="gallery-header-portrait">
+          <div className="flex items-center justify-between gap-2">
+            {USE_SAN_LOGO_IMAGE ? (
+              <Image
+                src={SAN_LOGO_SRC}
+                alt="Logo SAN Chapter Tasikmalaya"
+                width={38}
+                height={38}
+                unoptimized
+                className="w-[38px] h-[38px] rounded-full object-cover border border-white/15 shrink-0"
+              />
+            ) : (
+              <div
+                aria-label="Logo SAN"
+                className="w-[38px] h-[38px] rounded-full bg-white/10 border border-white/20 flex items-center justify-center text-[11px] font-bold tracking-wider text-white shrink-0"
+              >
+                SAN
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              aria-label="Buka menu"
+              className="w-10 h-10 rounded-full glass-circle-btn flex items-center justify-center text-slate-100 hover:text-white cursor-pointer"
+            >
+              <Menu className="w-[18px] h-[18px]" />
+            </button>
+          </div>
+
+          <div className="w-full text-center mt-1.5 px-1">
+            <h1 className="font-semibold text-[16px] leading-snug text-white whitespace-nowrap truncate tracking-tight">
+              SAN Chapter Tasikmalaya
+            </h1>
+            <p className="text-[11px] leading-tight text-slate-400 font-medium mt-0.5">
+              Pilih Album &bull; {albums.length} Album
+            </p>
+          </div>
+        </div>
+
+        {/* Desktop & Landscape: 1 symmetric row */}
+        <div className="gallery-header-wide">
+          <div className="justify-self-start flex items-center">
             {USE_SAN_LOGO_IMAGE ? (
               <Image
                 src={SAN_LOGO_SRC}
@@ -44,9 +85,8 @@ export function HomeAlbumsView({ albums }: HomeAlbumsViewProps) {
             )}
           </div>
 
-          {/* Center: Title + "Pilih Album" */}
-          <div className="min-w-0 text-center">
-            <h1 className="font-semibold text-sm sm:text-base text-white truncate tracking-tight">
+          <div className="justify-self-center w-full min-w-0 text-center">
+            <h1 className="font-semibold text-sm sm:text-base text-white whitespace-nowrap truncate tracking-tight">
               SAN Chapter Tasikmalaya
             </h1>
             <p className="text-[11px] sm:text-xs text-slate-400 font-medium mt-0.5">
@@ -54,15 +94,14 @@ export function HomeAlbumsView({ albums }: HomeAlbumsViewProps) {
             </p>
           </div>
 
-          {/* Right: Single circular Menu glass button (>= 44px) */}
-          <div className="flex items-center justify-end">
+          <div className="justify-self-end flex items-center">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Buka menu"
-              className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full glass-circle-btn flex items-center justify-center text-slate-100 hover:text-white cursor-pointer"
+              className="w-10 h-10 rounded-full glass-circle-btn flex items-center justify-center text-slate-100 hover:text-white cursor-pointer"
             >
-              <Menu className="w-5 h-5" />
+              <Menu className="w-[18px] h-[18px]" />
             </button>
           </div>
         </div>
@@ -71,9 +110,9 @@ export function HomeAlbumsView({ albums }: HomeAlbumsViewProps) {
       {/* CENTER: FROSTED-GLASS FOLDER GRID (2 columns desktop/tablet, 1 column mobile, generous whitespace) */}
       <section
         aria-label="Daftar Album Foto"
-        className="flex-1 flex items-center justify-center px-6 sm:px-10 py-10 sm:py-12"
+        className="flex-1 flex items-center justify-center px-6 sm:px-10 py-8 sm:py-12"
       >
-        <div className="w-full max-w-[740px] mx-auto grid grid-cols-1 md:grid-cols-2 gap-12 md:gap-12 items-center">
+        <div className="w-full max-w-[740px] mx-auto grid grid-cols-1 md:grid-cols-2 gap-10 md:gap-12 items-center">
           {albums.map((album, idx) => (
             <AlbumFolderCard key={album.slug} album={album} priority={idx === 0} />
           ))}
@@ -81,7 +120,7 @@ export function HomeAlbumsView({ albums }: HomeAlbumsViewProps) {
       </section>
 
       {/* BOTTOM: ONLY "SENYUM ANAK NUSANTARA" */}
-      <footer className="relative z-20 w-full px-4 pt-2 pb-6 sm:pb-8 flex justify-center">
+      <footer className="gallery-footer-safe relative z-20 w-full pt-2 flex justify-center">
         <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.26em] text-white/60 whitespace-nowrap font-medium">
           SENYUM ANAK NUSANTARA
         </p>

@@ -146,70 +146,133 @@ export function HeroSlideshow({
     ? { duration: 0 }
     : { duration: 0.25, ease: [0.22, 1, 0.36, 1] as const };
 
+  const renderLogo = (sizeClass: string) =>
+    albumLogo ? (
+      <Image
+        src={albumLogo}
+        alt={`Logo ${albumTitle}`}
+        width={40}
+        height={40}
+        unoptimized
+        className={`${sizeClass} rounded-full object-cover border border-white/15 shrink-0`}
+      />
+    ) : USE_SAN_LOGO_IMAGE ? (
+      <Image
+        src={SAN_LOGO_SRC}
+        alt="Logo SAN Chapter Tasikmalaya"
+        width={40}
+        height={40}
+        unoptimized
+        className={`${sizeClass} rounded-full object-cover border border-white/15 shrink-0`}
+      />
+    ) : (
+      <div
+        aria-label="Logo SAN"
+        className={`${sizeClass} rounded-full bg-white/10 border border-white/20 flex items-center justify-center text-[11px] font-bold tracking-wider text-white shrink-0`}
+      >
+        SAN
+      </div>
+    );
+
+  const isBookView = viewMode === 'book';
+
   return (
-    <div className="min-h-screen flex flex-col justify-between relative select-none overflow-hidden">
-      {/* 1. SUPER CLEAN FLOATING TOP BAR (Back chevron + Logo | Album Title + Count | Menu + Search) */}
-      <header className="relative z-30 w-full max-w-5xl mx-auto px-4 sm:px-6 pt-4 sm:pt-5 pb-2">
-        <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3">
-          {/* Left: Back button (circular chevron) + SAN/Album Logo */}
-          <div className="flex items-center gap-2 shrink-0">
+    <div
+      className={`${
+        isBookView ? 'h-[100dvh] overflow-hidden' : 'min-h-[100dvh] overflow-x-hidden'
+      } flex flex-col justify-between relative select-none`}
+    >
+      {/* 1. FLOATING TOP BAR — 2 tidy rows on mobile portrait, 1 centered row on desktop & landscape phone */}
+      <header className="gallery-header-safe relative z-30 shrink-0 w-full max-w-5xl mx-auto">
+        {/* MOBILE PORTRAIT: 2-ROW TOP BAR */}
+        <div className="gallery-header-portrait">
+          {/* Row 1: Back chevron (if album) + SAN Logo on left | Menu & Search (40px, 9px gap) on right */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 shrink-0">
+              {showBackButton && (
+                <Link
+                  href="/"
+                  aria-label="Kembali ke Semua Album"
+                  className="w-10 h-10 rounded-full glass-circle-btn flex items-center justify-center text-slate-100 hover:text-white shrink-0"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </Link>
+              )}
+              {renderLogo('w-[38px] h-[38px]')}
+            </div>
+
+            <div className="flex items-center gap-[9px] shrink-0">
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(true)}
+                aria-label="Buka menu"
+                className="w-10 h-10 rounded-full glass-circle-btn flex items-center justify-center text-slate-100 hover:text-white cursor-pointer"
+              >
+                <Menu className="w-[18px] h-[18px]" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSearchOpen((prev) => !prev)}
+                aria-label="Cari foto"
+                aria-expanded={searchOpen}
+                className={`w-10 h-10 rounded-full flex items-center justify-center cursor-pointer ${
+                  searchOpen || searchQuery
+                    ? 'glass-pill-active'
+                    : 'glass-circle-btn text-slate-100 hover:text-white'
+                }`}
+              >
+                <Search className="w-[17px] h-[17px]" />
+              </button>
+            </div>
+          </div>
+
+          {/* Row 2: Strictly screen-centered Title (16px, single-line ellipsis) + dynamic photo count */}
+          <div className="w-full text-center mt-1.5 px-1">
+            <h1 className="font-semibold text-[16px] leading-snug text-white whitespace-nowrap truncate tracking-tight">
+              {albumTitle}
+            </h1>
+            <p className="text-[11px] leading-tight text-slate-400 font-medium mt-0.5">
+              {items.length} Foto
+            </p>
+          </div>
+        </div>
+
+        {/* DESKTOP & LANDSCAPE PHONE: 1-ROW SYMMETRIC TOP BAR */}
+        <div className="gallery-header-wide">
+          {/* Left: Back button + SAN/Album Logo */}
+          <div className="justify-self-start flex items-center gap-2 shrink-0">
             {showBackButton && (
               <Link
                 href="/"
                 aria-label="Kembali ke Semua Album"
-                className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full glass-circle-btn flex items-center justify-center text-slate-100 hover:text-white"
+                className="w-10 h-10 rounded-full glass-circle-btn flex items-center justify-center text-slate-100 hover:text-white shrink-0"
               >
                 <ChevronLeft className="w-5 h-5" />
               </Link>
             )}
-
-            {albumLogo ? (
-              <Image
-                src={albumLogo}
-                alt={`Logo ${albumTitle}`}
-                width={40}
-                height={40}
-                unoptimized
-                className="w-10 h-10 rounded-full object-cover border border-white/15 hidden sm:block"
-              />
-            ) : USE_SAN_LOGO_IMAGE ? (
-              <Image
-                src={SAN_LOGO_SRC}
-                alt="Logo SAN Chapter Tasikmalaya"
-                width={40}
-                height={40}
-                unoptimized
-                className="w-10 h-10 rounded-full object-cover border border-white/15 hidden sm:block"
-              />
-            ) : (
-              <div
-                aria-label="Logo SAN"
-                className="w-10 h-10 rounded-full bg-white/10 border border-white/20 hidden sm:flex items-center justify-center text-[11px] font-bold tracking-wider text-white shrink-0"
-              >
-                SAN
-              </div>
-            )}
+            {renderLogo('w-10 h-10')}
           </div>
 
-          {/* Center: Album Title + Dynamic Photo Count */}
-          <div className="min-w-0 text-center">
-            <h1 className="font-semibold text-sm sm:text-base text-white truncate tracking-tight">
+          {/* Center: Screen-centered Album Title + Photo Count */}
+          <div className="justify-self-center w-full min-w-0 text-center">
+            <h1 className="font-semibold text-sm md:text-base leading-tight text-white whitespace-nowrap truncate tracking-tight">
               {albumTitle}
             </h1>
-            <p className="text-[11px] sm:text-xs text-slate-400 font-medium mt-0.5">
+            <p className="text-[11px] md:text-xs leading-tight text-slate-400 font-medium mt-0.5">
               {items.length} Foto
             </p>
           </div>
 
-          {/* Right: 2 circular glass buttons (Menu & Search, >= 44px) */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Right: Menu & Search circular glass buttons */}
+          <div className="justify-self-end flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Buka menu"
-              className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full glass-circle-btn flex items-center justify-center text-slate-100 hover:text-white cursor-pointer"
+              className="w-10 h-10 rounded-full glass-circle-btn flex items-center justify-center text-slate-100 hover:text-white cursor-pointer"
             >
-              <Menu className="w-5 h-5" />
+              <Menu className="w-[18px] h-[18px]" />
             </button>
 
             <button
@@ -217,49 +280,51 @@ export function HeroSlideshow({
               onClick={() => setSearchOpen((prev) => !prev)}
               aria-label="Cari foto"
               aria-expanded={searchOpen}
-              className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center cursor-pointer ${
+              className={`w-10 h-10 rounded-full flex items-center justify-center cursor-pointer ${
                 searchOpen || searchQuery
                   ? 'glass-pill-active'
                   : 'glass-circle-btn text-slate-100 hover:text-white'
               }`}
             >
-              <Search className="w-[18px] h-[18px]" />
+              <Search className="w-[17px] h-[17px]" />
             </button>
           </div>
         </div>
 
-        {/* Collapsible Minimal Search Input */}
+        {/* Collapsible Minimal Search Input (floats over content without shifting layout height) */}
         {searchOpen && (
-          <div className="glass-panel max-w-sm mx-auto mt-3 rounded-full px-4 py-2 flex items-center gap-2">
-            <Search className="w-4 h-4 text-slate-400 shrink-0" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setCurrentIndex(0);
-              }}
-              placeholder="Cari foto di album ini..."
-              autoFocus
-              className="w-full bg-transparent text-sm text-white placeholder:text-slate-400 focus:outline-none"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="Bersihkan pencarian"
-                className="text-xs text-slate-400 hover:text-white px-1.5"
-              >
-                Reset
-              </button>
-            )}
+          <div className="absolute left-4 right-4 top-full mt-1.5 z-40">
+            <div className="glass-panel max-w-sm mx-auto rounded-full px-4 py-2 flex items-center gap-2">
+              <Search className="w-4 h-4 text-slate-400 shrink-0" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setCurrentIndex(0);
+                }}
+                placeholder="Cari foto di album ini..."
+                autoFocus
+                className="w-full bg-transparent text-sm text-white placeholder:text-slate-400 focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Bersihkan pencarian"
+                  className="text-xs text-slate-400 hover:text-white px-1.5"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
           </div>
         )}
       </header>
 
-      {/* 2. CENTER: 3D OPEN-BOOK JOURNAL OR GROUPED GRID VIEW */}
+      {/* 2. CENTER: 3D OPEN-BOOK JOURNAL (positioned slightly above vertical center ~45%) + PROGRESS RIGHT BELOW */}
       {items.length === 0 ? (
-        <div className="flex-1 flex items-center justify-center p-6">
+        <div className="flex-1 min-h-0 flex items-center justify-center p-6">
           <div className="text-center max-w-xs space-y-3">
             <p className="text-sm font-medium text-white">Foto tidak ditemukan</p>
             {searchQuery ? (
@@ -281,13 +346,71 @@ export function HeroSlideshow({
           </div>
         </div>
       ) : viewMode === 'book' ? (
-        <div className="flex-1 flex items-center justify-center px-2 sm:px-4">
-          <BookGalleryStage
-            items={items}
-            currentIndex={safeIndex}
-            onIndexChange={setCurrentIndex}
-            flipCommand={flipCommand}
-          />
+        <div className="flex-1 min-h-0 flex flex-col items-center w-full">
+          {/* Slightly smaller top flex spacer than bottom so the book sits visually around ~45% of content height */}
+          <div className="flex-[0.75] min-h-[8px]" aria-hidden="true" />
+
+          <div className="w-full flex flex-col items-center shrink-0">
+            <BookGalleryStage
+              items={items}
+              currentIndex={safeIndex}
+              onIndexChange={setCurrentIndex}
+              flipCommand={flipCommand}
+            />
+
+            {/* Counter + Thin Draggable Progress Line (20-24px below book/shadow, 55-60% width, >=32px vertical hit area) */}
+            <div className="gallery-progress-gap relative z-20 flex flex-col items-center">
+              <span className="text-[11px] font-mono tracking-wider text-white/75 leading-none">
+                {formatCounter(safeIndex + 1)} / {formatCounter(items.length)}
+              </span>
+
+              <div
+                ref={progressBarRef}
+                role="slider"
+                tabIndex={0}
+                aria-label="Progres halaman galeri"
+                aria-valuemin={1}
+                aria-valuemax={items.length}
+                aria-valuenow={safeIndex + 1}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowLeft') triggerFlip('prev');
+                  else if (e.key === 'ArrowRight') triggerFlip('next');
+                }}
+                onPointerDown={(e) => {
+                  scrubbingRef.current = true;
+                  try {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  } catch {}
+                  updateIndexFromClientX(e.clientX);
+                }}
+                onPointerMove={(e) => {
+                  if (!scrubbingRef.current) return;
+                  updateIndexFromClientX(e.clientX);
+                }}
+                onPointerUp={(e) => {
+                  scrubbingRef.current = false;
+                  try {
+                    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                      e.currentTarget.releasePointerCapture(e.pointerId);
+                    }
+                  } catch {}
+                }}
+                onPointerCancel={() => {
+                  scrubbingRef.current = false;
+                }}
+                className="w-[58vw] max-w-[260px] min-h-[34px] h-[34px] flex items-center cursor-pointer touch-none"
+              >
+                <div className="w-full h-[2.5px] rounded-full bg-white/15 overflow-hidden">
+                  <div
+                    className="h-full bg-orange-400/90 rounded-full"
+                    style={{ width: `${Math.max(4, progressPercent)}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex-[1] min-h-[6px]" aria-hidden="true" />
         </div>
       ) : (
         <div className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-4 pb-12 space-y-7">
@@ -347,60 +470,8 @@ export function HeroSlideshow({
         </div>
       )}
 
-      {/* 3. SUPER CLEAN BOTTOM AREA (Thin 2px Progress Line + Counter + SENYUM ANAK NUSANTARA) */}
-      <footer className="relative z-20 w-full px-4 pt-2 pb-5 sm:pb-7 flex flex-col items-center gap-3.5">
-        {viewMode === 'book' && items.length > 0 && (
-          <div className="flex flex-col items-center gap-1.5">
-            <span className="text-[11px] font-mono tracking-wider text-white/70">
-              {formatCounter(safeIndex + 1)} / {formatCounter(items.length)}
-            </span>
-
-            <div
-              ref={progressBarRef}
-              role="slider"
-              tabIndex={0}
-              aria-label="Progres halaman galeri"
-              aria-valuemin={1}
-              aria-valuemax={items.length}
-              aria-valuenow={safeIndex + 1}
-              onKeyDown={(e) => {
-                if (e.key === 'ArrowLeft') triggerFlip('prev');
-                else if (e.key === 'ArrowRight') triggerFlip('next');
-              }}
-              onPointerDown={(e) => {
-                scrubbingRef.current = true;
-                try {
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                } catch {}
-                updateIndexFromClientX(e.clientX);
-              }}
-              onPointerMove={(e) => {
-                if (!scrubbingRef.current) return;
-                updateIndexFromClientX(e.clientX);
-              }}
-              onPointerUp={(e) => {
-                scrubbingRef.current = false;
-                try {
-                  if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-                    e.currentTarget.releasePointerCapture(e.pointerId);
-                  }
-                } catch {}
-              }}
-              onPointerCancel={() => {
-                scrubbingRef.current = false;
-              }}
-              className="w-[220px] sm:w-[260px] h-7 flex items-center cursor-pointer touch-none"
-            >
-              <div className="w-full h-[2px] rounded-full bg-white/15 overflow-hidden">
-                <div
-                  className="h-full bg-orange-400/90 rounded-full"
-                  style={{ width: `${Math.max(4, progressPercent)}%` }}
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
+      {/* 3. BOTTOM BRAND LINE (pinned cleanly with env(safe-area-inset-bottom)) */}
+      <footer className="gallery-footer-safe relative z-20 shrink-0 w-full pt-1 flex justify-center">
         <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.26em] text-white/60 whitespace-nowrap font-medium">
           SENYUM ANAK NUSANTARA
         </p>
