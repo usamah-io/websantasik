@@ -1,16 +1,14 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo, memo } from 'react';
 import Image from 'next/image';
 import {
-  motion,
-  useMotionValue,
-  useTransform,
   animate,
   useReducedMotion,
   type AnimationPlaybackControls,
 } from 'framer-motion';
 import { getMediumUrl, getThumbnailUrl } from '@/lib/imageUtils';
+import { preloadAndDecodeImage, preloadAndDecodeBatch, waitForDecoded } from '@/lib/imagePreload';
 import type { GalleryPhoto } from './HeroSlideshow';
 
 export interface FlipCommand {
@@ -28,16 +26,63 @@ interface BookGalleryStageProps {
   flipCommand: FlipCommand | null;
 }
 
-interface FlipState {
+/**
+ * Unified flip descriptor used identically for forward ('next') and backward ('prev') flips.
+ * - sheetIdx: persistent physical sheet key being rotated.
+ * - fromDeg -> toDeg: exact start and end rotateY angles.
+ * - targetIndex: committed ONLY in onComplete after flip finishes.
+ */
+interface ActiveFlip {
+  sheetIdx: number;
   direction: 'next' | 'prev';
-  fromSpread: number;
-  toSpread: number;
-  fromIndex: number;
-  toIndex: number;
+  fromDeg: number;
+  toDeg: number;
+  targetIndex: number;
   isManual: boolean;
 }
 
 const FLIP_EASE = [0.42, 0, 0.22, 1] as const;
+
+const MemoSheetImage = memo(function MemoSheetImage({
+  src,
+  alt,
+  isFirst,
+}: {
+  src: string;
+  alt: string;
+  isFirst: boolean;
+}) {
+  return (
+    <Image
+      src={src}
+      alt={alt}
+      width={600}
+      height={800}
+      unoptimized
+      preload={isFirst}
+      fetchPriority={isFirst ? 'high' : undefined}
+      loading="eager"
+      decoding="async"
+      data-sheet-img="true"
+      className="w-full h-full object-cover"
+    />
+  );
+});
+
+const MemoStackThumb = memo(function MemoStackThumb({ src }: { src: string }) {
+  return (
+    <Image
+      src={src}
+      alt=""
+      width={300}
+      height={400}
+      unoptimized
+      loading="lazy"
+      decoding="async"
+      className="w-full h-full object-cover opacity-85"
+    />
+  );
+});
 
 export function BookGalleryStage({
   items,
@@ -49,16 +94,20 @@ export function BookGalleryStage({
 }: BookGalleryStageProps) {
   const shouldReduceMotion = useReducedMotion();
   const [isDesktopSpread, setIsDesktopSpread] = useState(false);
-  const [flipState, setFlipState] = useState<FlipState | null>(null);
+  const [poolReady, setPoolReady] = useState(false);
 
-  // MotionValue drives 3D rotateY & dynamic paper shadows directly on GPU with 0 React re-renders per frame
-  const flipProgress = useMotionValue(0);
-  const flipDirRef = useRef<'next' | 'prev'>('next');
-  const activeAnimRef = useRef<AnimationPlaybackControls | null>(null);
+  // Direct DOM refs for zero-overhead 60fps compositor-only updates (0 <motion.div> reconcile cost)
   const stageRef = useRef<HTMLDivElement>(null);
-  const lastCommandSeqRef = useRef<number>(0);
+  const sheetRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const shadowFrontRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const shadowBackRefs = useRef<Map<number, HTMLDivElement>>(new Map());
 
-  // Drag gesture state stored in ref to avoid re-renders during drag
+  const activeFlipRef = useRef<ActiveFlip | null>(null);
+  const flipProgressRef = useRef<number>(0);
+  const activeAnimRef = useRef<AnimationPlaybackControls | null>(null);
+  const lastCommandSeqRef = useRef<number>(0);
+  const isPreparingFlipRef = useRef<boolean>(false);
+
   const dragRef = useRef<{
     active: boolean;
     pointerId: number;
@@ -68,10 +117,9 @@ export function BookGalleryStage({
     lockedAxis: 'none' | 'x' | 'y';
     direction: 'next' | 'prev' | null;
     tappedSide: 'left' | 'right';
-    flipPayload: FlipState | null;
+    flip: ActiveFlip | null;
   } | null>(null);
 
-  // Detect desktop/tablet landscape (>= 768px) for 2-page spread vs mobile portrait 1-page
   useEffect(() => {
     const mq = window.matchMedia('(min-width: 768px)');
     const update = () => setIsDesktopSpread(mq.matches);
@@ -85,143 +133,327 @@ export function BookGalleryStage({
   const safeIndex = totalItems > 0 ? ((currentIndex % totalItems) + totalItems) % totalItems : 0;
   const currentSpread = Math.floor(safeIndex / 2);
 
-  // Compute target index/spread for next or prev navigation
-  const computeTarget = useCallback(
-    (direction: 'next' | 'prev', isManual: boolean): FlipState => {
+  const getOpenSrc = useCallback(
+    (photo?: GalleryPhoto) => (photo ? getMediumUrl(photo.imageUrl) : '/images/medium/foto1.webp'),
+    []
+  );
+  const getThumbSrc = useCallback(
+    (photo?: GalleryPhoto) =>
+      photo ? photo.thumbUrl || getThumbnailUrl(photo.imageUrl) : '/images/thumbs/foto1.webp',
+    []
+  );
+
+  // ==================== 1. PRELOAD + DECODE (4+ pages ahead & 2 pages behind) ====================
+  useEffect(() => {
+    if (totalItems === 0) return;
+
+    const urlsToDecode: string[] = [];
+    if (isDesktopSpread) {
+      for (let delta = -2; delta <= 4; delta++) {
+        const s = ((currentSpread + delta) % totalSpreads + totalSpreads) % totalSpreads;
+        if (items[s * 2]) urlsToDecode.push(getOpenSrc(items[s * 2]));
+        if (items[s * 2 + 1]) urlsToDecode.push(getOpenSrc(items[s * 2 + 1]));
+      }
+    } else {
+      for (let delta = -2; delta <= 4; delta++) {
+        const idx = ((safeIndex + delta) % totalItems + totalItems) % totalItems;
+        if (items[idx]) urlsToDecode.push(getOpenSrc(items[idx]));
+      }
+    }
+
+    let cancelled = false;
+    const scheduleIdle = (fn: () => void, delayMs: number) => {
+      const id = setTimeout(() => {
+        if (cancelled) return;
+        if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+          (
+            window as unknown as {
+              requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => number;
+            }
+          ).requestIdleCallback(() => {
+            if (!cancelled) fn();
+          }, { timeout: 300 });
+        } else {
+          fn();
+        }
+      }, delayMs);
+      return () => clearTimeout(id);
+    };
+
+    if (!poolReady) {
+      // First paint: let photo 0 finish decoding uncontested for optimal LCP, then expand sheet pool
+      // and decode 4+ ahead / 2 behind sequentially with frame yields so no Long Task occurs.
+      const firstUrl = getOpenSrc(items[0]);
+      preloadAndDecodeImage(firstUrl).then(() => {
+        if (cancelled) return;
+        setPoolReady(true);
+        preloadAndDecodeBatch(urlsToDecode, true);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const cancelIdle = scheduleIdle(() => {
+      preloadAndDecodeBatch(urlsToDecode, true);
+    }, 80);
+
+    return () => {
+      cancelled = true;
+      cancelIdle();
+    };
+  }, [items, totalItems, totalSpreads, safeIndex, currentSpread, isDesktopSpread, poolReady, getOpenSrc]);
+
+  // ==================== DIRECT GPU STYLE APPLIER (TRANSFORM & OPACITY ONLY) ====================
+  const applyFlipVisual = useCallback(
+    (flip: ActiveFlip, progress: number) => {
+      const sheetEl = sheetRefs.current.get(flip.sheetIdx);
+      if (!sheetEl) return;
+
+      const angle = flip.fromDeg + (flip.toDeg - flip.fromDeg) * progress;
+      sheetEl.style.zIndex = '50';
+      sheetEl.style.willChange = isDesktopSpread ? 'transform' : 'transform, opacity';
+      sheetEl.style.transform = `translateZ(6px) rotateY(${angle.toFixed(2)}deg)`;
+
+      if (!isDesktopSpread) {
+        const opacity =
+          flip.direction === 'next'
+            ? progress > 0.78
+              ? Math.max(0, 1 - (progress - 0.78) / 0.22)
+              : 1
+            : progress < 0.22
+            ? Math.min(1, progress / 0.22)
+            : 1;
+        sheetEl.style.opacity = opacity.toFixed(3);
+      }
+
+      // Dynamic moving fold shadow (peaks smoothly at midpoint p = 0.5)
+      const shadowOp = Math.sin(progress * Math.PI) * 0.44;
+      const frontShadow = shadowFrontRefs.current.get(flip.sheetIdx);
+      const backShadow = shadowBackRefs.current.get(flip.sheetIdx);
+      if (frontShadow) frontShadow.style.opacity = shadowOp.toFixed(3);
+      if (backShadow) backShadow.style.opacity = shadowOp.toFixed(3);
+    },
+    [isDesktopSpread]
+  );
+
+  const resetSheetShadowAndWillChange = useCallback((sheetIdx: number) => {
+    const sheetEl = sheetRefs.current.get(sheetIdx);
+    if (sheetEl) {
+      sheetEl.style.willChange = '';
+    }
+    const frontShadow = shadowFrontRefs.current.get(sheetIdx);
+    const backShadow = shadowBackRefs.current.get(sheetIdx);
+    if (frontShadow) frontShadow.style.opacity = '0';
+    if (backShadow) backShadow.style.opacity = '0';
+  }, []);
+
+  // ==================== UNIFIED FLIP DESCRIPTOR (IDENTICAL FOR FORWARD & BACKWARD) ====================
+  const buildFlipDescriptor = useCallback(
+    (direction: 'next' | 'prev', isManual: boolean): ActiveFlip | null => {
+      if (totalItems <= 1) return null;
+
       if (isDesktopSpread) {
-        const toSpread =
-          direction === 'next'
-            ? (currentSpread + 1) % totalSpreads
-            : (currentSpread - 1 + totalSpreads) % totalSpreads;
+        if (direction === 'next') {
+          if (currentSpread >= totalSpreads - 1) {
+            return {
+              sheetIdx: -1,
+              direction: 'next',
+              fromDeg: 0,
+              toDeg: -180,
+              targetIndex: 0,
+              isManual,
+            };
+          }
+          return {
+            sheetIdx: currentSpread,
+            direction: 'next',
+            fromDeg: 0,
+            toDeg: -180,
+            targetIndex: Math.min(totalItems - 1, (currentSpread + 1) * 2),
+            isManual,
+          };
+        } else {
+          if (currentSpread <= 0) {
+            return {
+              sheetIdx: -1,
+              direction: 'prev',
+              fromDeg: -180,
+              toDeg: 0,
+              targetIndex: Math.max(0, (totalSpreads - 1) * 2),
+              isManual,
+            };
+          }
+          return {
+            sheetIdx: currentSpread - 1,
+            direction: 'prev',
+            fromDeg: -180,
+            toDeg: 0,
+            targetIndex: (currentSpread - 1) * 2,
+            isManual,
+          };
+        }
+      }
+
+      if (direction === 'next') {
+        if (safeIndex >= totalItems - 1) {
+          return {
+            sheetIdx: -1,
+            direction: 'next',
+            fromDeg: 0,
+            toDeg: -140,
+            targetIndex: 0,
+            isManual,
+          };
+        }
         return {
-          direction,
-          fromSpread: currentSpread,
-          toSpread,
-          fromIndex: safeIndex,
-          toIndex: Math.min(totalItems - 1, toSpread * 2),
+          sheetIdx: safeIndex,
+          direction: 'next',
+          fromDeg: 0,
+          toDeg: -140,
+          targetIndex: safeIndex + 1,
+          isManual,
+        };
+      } else {
+        if (safeIndex <= 0) {
+          return {
+            sheetIdx: -1,
+            direction: 'prev',
+            fromDeg: -140,
+            toDeg: 0,
+            targetIndex: totalItems - 1,
+            isManual,
+          };
+        }
+        return {
+          sheetIdx: safeIndex - 1,
+          direction: 'prev',
+          fromDeg: -140,
+          toDeg: 0,
+          targetIndex: safeIndex - 1,
           isManual,
         };
       }
-
-      const toIndex =
-        direction === 'next'
-          ? (safeIndex + 1) % totalItems
-          : (safeIndex - 1 + totalItems) % totalItems;
-      return {
-        direction,
-        fromSpread: currentSpread,
-        toSpread: Math.floor(toIndex / 2),
-        fromIndex: safeIndex,
-        toIndex,
-        isManual,
-      };
     },
     [isDesktopSpread, currentSpread, totalSpreads, safeIndex, totalItems]
   );
 
-  // Run animated flip to completion (1) or cancel back (0)
-  const runFlipAnimation = useCallback(
-    (payload: FlipState, startProgress: number, complete: boolean, durationOverride?: number) => {
+  const getTargetDecodeUrls = useCallback(
+    (flip: ActiveFlip): string[] => {
+      const urls: string[] = [];
+      if (isDesktopSpread) {
+        const targetSpread = Math.floor(flip.targetIndex / 2);
+        const p1 = items[targetSpread * 2];
+        const p2 = items[targetSpread * 2 + 1];
+        const p3 = items[flip.sheetIdx >= 0 ? flip.sheetIdx * 2 + 1 : 0];
+        if (p1) urls.push(getOpenSrc(p1));
+        if (p2) urls.push(getOpenSrc(p2));
+        if (p3) urls.push(getOpenSrc(p3));
+      } else {
+        const targetPhoto = items[flip.targetIndex];
+        const nextAfter = items[(flip.targetIndex + 1) % totalItems];
+        if (targetPhoto) urls.push(getOpenSrc(targetPhoto));
+        if (nextAfter) urls.push(getOpenSrc(nextAfter));
+      }
+      return urls;
+    },
+    [isDesktopSpread, items, totalItems, getOpenSrc]
+  );
+
+  // ==================== UNIFIED FLIP ANIMATION ENGINE (SAME PATH FOR FORWARD & BACKWARD) ====================
+  const animateFlip = useCallback(
+    (flip: ActiveFlip, startProgress: number, complete: boolean, durationOverride?: number) => {
       activeAnimRef.current?.stop();
 
-      if (shouldReduceMotion) {
-        setFlipState(null);
-        flipProgress.set(0);
+      if (shouldReduceMotion || flip.sheetIdx < 0 || !sheetRefs.current.has(flip.sheetIdx)) {
+        activeFlipRef.current = null;
+        flipProgressRef.current = 0;
         if (complete) {
-          onIndexChange(payload.toIndex, payload.isManual);
+          onIndexChange(flip.targetIndex, flip.isManual);
         }
         return;
       }
 
-      flipDirRef.current = payload.direction;
-      flipProgress.set(startProgress);
-      setFlipState(payload);
+      activeFlipRef.current = flip;
+      flipProgressRef.current = startProgress;
+      applyFlipVisual(flip, startProgress);
 
       const target = complete ? 1 : 0;
       const dist = Math.abs(target - startProgress);
-      const duration = durationOverride ?? Math.max(0.24, dist * 0.7);
+      const duration = durationOverride ?? Math.max(0.24, dist * 0.68);
 
-      const controls = animate(flipProgress, target, {
+      const controls = animate(startProgress, target, {
         duration,
         ease: FLIP_EASE,
+        onUpdate: (latest) => {
+          flipProgressRef.current = latest;
+          applyFlipVisual(flip, latest);
+        },
         onComplete: () => {
           activeAnimRef.current = null;
+          activeFlipRef.current = null;
+          flipProgressRef.current = 0;
+          resetSheetShadowAndWillChange(flip.sheetIdx);
+          // 3. STATE: update active page index ONLY AFTER flip animation completes!
           if (complete) {
-            onIndexChange(payload.toIndex, payload.isManual);
+            onIndexChange(flip.targetIndex, flip.isManual);
+          } else {
+            // Re-sync resting style cleanly if drag was cancelled
+            const sheetEl = sheetRefs.current.get(flip.sheetIdx);
+            if (sheetEl) {
+              sheetEl.style.zIndex = flip.direction === 'next' ? '30' : '12';
+            }
           }
-          setFlipState(null);
-          flipProgress.set(0);
         },
       });
       activeAnimRef.current = controls;
     },
-    [shouldReduceMotion, flipProgress, onIndexChange]
+    [shouldReduceMotion, applyFlipVisual, resetSheetShadowAndWillChange, onIndexChange]
   );
 
-  // Respond to external prev/next/keyboard/slideshow flip commands
+  // ==================== 2. TOMBOL NEXT / PREV: WAIT FOR DECODE (MAX 300ms) BEFORE FLIP ====================
   useEffect(() => {
     if (!flipCommand || flipCommand.seq === lastCommandSeqRef.current) return;
     lastCommandSeqRef.current = flipCommand.seq;
-    if (totalItems <= 1) return;
+    if (totalItems <= 1 || isPreparingFlipRef.current) return;
 
-    // If a previous animation is still running, finish it cleanly before starting a new flip
     if (activeAnimRef.current) {
-      activeAnimRef.current.stop();
-      activeAnimRef.current = null;
+      activeAnimRef.current.complete();
     }
 
-    const payload = computeTarget(flipCommand.direction, flipCommand.isManual);
-    runFlipAnimation(payload, 0, true, 0.68);
-  }, [flipCommand, totalItems, computeTarget, runFlipAnimation]);
+    const flip = buildFlipDescriptor(flipCommand.direction, flipCommand.isManual);
+    if (!flip) return;
 
-  // Cleanup animation on unmount
+    let cancelled = false;
+    isPreparingFlipRef.current = true;
+    setPoolReady(true);
+
+    const targetUrls = getTargetDecodeUrls(flip);
+    waitForDecoded(targetUrls, 300).then(() => {
+      isPreparingFlipRef.current = false;
+      if (cancelled) return;
+      animateFlip(flip, 0, true, 0.68);
+    });
+
+    return () => {
+      cancelled = true;
+      isPreparingFlipRef.current = false;
+    };
+  }, [flipCommand, totalItems, buildFlipDescriptor, getTargetDecodeUrls, animateFlip]);
+
   useEffect(() => {
     return () => {
       activeAnimRef.current?.stop();
     };
   }, []);
 
-  // Derived GPU-only MotionValues (transform & opacity ONLY, reading flipDirRef for 0 stale closures)
-  const desktopFlipTransform = useTransform(flipProgress, (p) => {
-    const dir = flipDirRef.current;
-    const angle = dir === 'next' ? -180 * p : -180 + 180 * p;
-    return `rotateY(${angle.toFixed(2)}deg) translateZ(2px)`;
-  });
-
-  const mobileFlipTransform = useTransform(flipProgress, (p) => {
-    const dir = flipDirRef.current;
-    const angle = dir === 'next' ? -138 * p : -138 + 138 * p;
-    return `rotateY(${angle.toFixed(2)}deg) translateZ(2px)`;
-  });
-
-  const mobileFlipOpacity = useTransform(flipProgress, (p) => {
-    const dir = flipDirRef.current;
-    if (dir === 'next') {
-      return p > 0.78 ? Math.max(0, 1 - (p - 0.78) / 0.22) : 1;
-    }
-    return p < 0.22 ? Math.min(1, p / 0.22) : 1;
-  });
-
-  // Moving shadow across turning paper sheet (peaks at midpoint p = 0.5)
-  const turningShadowOpacity = useTransform(flipProgress, [0, 0.25, 0.5, 0.75, 1], [0, 0.26, 0.44, 0.26, 0]);
-  // Cast shadow onto stationary right page underneath
-  const underRightShadowOpacity = useTransform(flipProgress, (p) => {
-    return flipDirRef.current === 'next' ? Math.max(0, (0.55 - p) * 0.85) : Math.max(0, (p - 0.45) * 0.85);
-  });
-  // Cast shadow onto stationary left page underneath
-  const underLeftShadowOpacity = useTransform(flipProgress, (p) => {
-    return flipDirRef.current === 'next' ? Math.max(0, (p - 0.45) * 0.85) : Math.max(0, (0.55 - p) * 0.85);
-  });
-
-  // Pointer drag handlers for interactive page-turn following finger/mouse
+  // ==================== INTERACTIVE DRAG GESTURE (IDENTICAL FOR FORWARD & BACKWARD) ====================
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || totalItems <= 1) return;
     if (activeAnimRef.current) {
-      activeAnimRef.current.stop();
-      activeAnimRef.current = null;
-      setFlipState(null);
-      flipProgress.set(0);
+      activeAnimRef.current.complete();
     }
+    setPoolReady(true);
 
     const rect = stageRef.current?.getBoundingClientRect();
     const relX = rect ? e.clientX - rect.left : 0;
@@ -236,7 +468,7 @@ export function BookGalleryStage({
       lockedAxis: 'none',
       direction: null,
       tappedSide,
-      flipPayload: null,
+      flip: null,
     };
 
     try {
@@ -264,23 +496,27 @@ export function BookGalleryStage({
     if (drag.lockedAxis !== 'x') return;
 
     const dir: 'next' | 'prev' = dx < 0 ? 'next' : 'prev';
-
-    // Initialize or switch direction if user reverses across 0
-    if (drag.direction !== dir || !drag.flipPayload) {
+    if (drag.direction !== dir || !drag.flip) {
+      if (drag.flip && drag.flip.sheetIdx >= 0) {
+        applyFlipVisual(drag.flip, 0);
+        resetSheetShadowAndWillChange(drag.flip.sheetIdx);
+      }
       drag.direction = dir;
-      const payload = computeTarget(dir, true);
-      drag.flipPayload = payload;
-      if (!shouldReduceMotion) {
-        flipDirRef.current = dir;
-        flipProgress.set(0);
-        setFlipState(payload);
+      const flip = buildFlipDescriptor(dir, true);
+      drag.flip = flip;
+      if (flip && flip.sheetIdx >= 0 && !shouldReduceMotion) {
+        preloadAndDecodeBatch(getTargetDecodeUrls(flip));
+        activeFlipRef.current = flip;
       }
     }
 
-    const rectWidth = stageRef.current?.getBoundingClientRect().width || 320;
-    const dragSpan = isDesktopSpread ? Math.max(220, rectWidth * 0.55) : Math.max(180, rectWidth * 0.85);
-    const progress = Math.min(1, Math.max(0, Math.abs(dx) / dragSpan));
-    flipProgress.set(progress);
+    if (drag.flip && drag.flip.sheetIdx >= 0 && !shouldReduceMotion) {
+      const rectWidth = stageRef.current?.getBoundingClientRect().width || 320;
+      const dragSpan = isDesktopSpread ? Math.max(220, rectWidth * 0.55) : Math.max(180, rectWidth * 0.85);
+      const progress = Math.min(1, Math.max(0, Math.abs(dx) / dragSpan));
+      flipProgressRef.current = progress;
+      applyFlipVisual(drag.flip, progress);
+    }
   };
 
   const handlePointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -294,7 +530,6 @@ export function BookGalleryStage({
       }
     } catch {}
 
-    // Tap (no drag) -> open Lightbox for clicked page
     if (drag.lockedAxis === 'none') {
       onManualInteraction();
       if (isDesktopSpread) {
@@ -307,67 +542,56 @@ export function BookGalleryStage({
       return;
     }
 
-    if (drag.lockedAxis === 'x' && drag.flipPayload) {
-      const currentP = flipProgress.get();
+    if (drag.lockedAxis === 'x' && drag.flip) {
+      const currentP = flipProgressRef.current;
       const elapsed = Math.max(16, performance.now() - drag.startTime);
-      const velocity = Math.abs(e.clientX - drag.startX) / elapsed; // px/ms
+      const velocity = Math.abs(e.clientX - drag.startX) / elapsed;
       const shouldComplete = currentP >= 0.5 || (velocity > 0.35 && currentP > 0.12);
-      runFlipAnimation(drag.flipPayload, currentP, shouldComplete);
+      animateFlip(drag.flip, currentP, shouldComplete);
     }
   };
 
+  // Persistent virtualized sheet pools (stable keys, never unmount/remount active sheet!)
+  const desktopSheetWindow = useMemo(() => {
+    if (!isDesktopSpread) return [];
+    const maxSheet = totalSpreads - 2;
+    if (maxSheet < 0) return [];
+    const start = Math.max(0, currentSpread - 2);
+    const end = Math.min(maxSheet, currentSpread + 3);
+    const arr: number[] = [];
+    for (let k = start; k <= end; k++) arr.push(k);
+    return arr;
+  }, [isDesktopSpread, totalSpreads, currentSpread]);
+
+  const mobileSheetWindow = useMemo(() => {
+    if (isDesktopSpread || totalItems === 0) return [];
+    if (!poolReady && safeIndex === 0) return [0];
+    const start = Math.max(0, safeIndex - 2);
+    const end = Math.min(totalItems - 1, safeIndex + 3);
+    const arr: number[] = [];
+    for (let k = start; k <= end; k++) arr.push(k);
+    return arr;
+  }, [isDesktopSpread, totalItems, safeIndex, poolReady]);
+
   if (totalItems === 0) return null;
 
-  // Helper to get medium photo src safely
-  const getOpenSrc = (photo?: GalleryPhoto) =>
-    photo ? getMediumUrl(photo.imageUrl) : '/images/medium/foto1.webp';
-
-  const getThumbSrc = (photo?: GalleryPhoto) =>
-    photo ? photo.thumbUrl || getThumbnailUrl(photo.imageUrl) : '/images/thumbs/foto1.webp';
-
-  // ==================== DESKTOP / TABLET 2-PAGE SPREAD ====================
+  // ==================== DESKTOP / TABLET 2-PAGE PERSISTENT SHEET SPREAD ====================
   if (isDesktopSpread) {
-    const activeSpread = flipState ? flipState.fromSpread : currentSpread;
-    const isFlipNext = flipState?.direction === 'next';
-    const isFlipPrev = flipState?.direction === 'prev';
+    const insideLeftCoverPhoto = items[0];
+    const insideRightBackPhoto = items[(totalSpreads - 1) * 2 + 1];
 
-    // Stationary Base Left & Right Photos underneath any flipping sheet
-    const baseLeftSpread = isFlipPrev ? flipState!.toSpread : activeSpread;
-    const baseRightSpread = isFlipNext ? flipState!.toSpread : activeSpread;
-
-    const baseLeftPhoto = items[baseLeftSpread * 2];
-    const baseRightPhoto = items[baseRightSpread * 2 + 1];
-
-    // Turning Sheet Front (0deg, right side) & Back (180deg, left side)
-    const sheetFrontPhoto = flipState
-      ? isFlipNext
-        ? items[flipState.fromSpread * 2 + 1]
-        : items[flipState.toSpread * 2 + 1]
-      : undefined;
-    const sheetBackPhoto = flipState
-      ? isFlipNext
-        ? items[flipState.toSpread * 2]
-        : items[flipState.fromSpread * 2]
-      : undefined;
-
-    // Virtualized side stacks: max 8 sheets on left (already turned), max 8 sheets on right (upcoming)
-    const leftStackCount = Math.min(8, isFlipPrev ? Math.max(0, activeSpread - 1) : activeSpread);
+    const leftStackCount = Math.min(8, currentSpread);
     const leftStackSpreads = Array.from({ length: leftStackCount }, (_, idx) => {
       const step = idx + 1;
-      const spreadIdx = (isFlipPrev ? activeSpread - 1 : activeSpread) - step;
-      return {
-        step,
-        spreadIdx,
-        photo: items[spreadIdx * 2],
-      };
+      const spreadIdx = currentSpread - step;
+      return { step, spreadIdx, photo: items[spreadIdx * 2] };
     });
 
-    const rightStartSpread = isFlipNext ? activeSpread + 1 : activeSpread;
-    const rightRemaining = Math.max(0, totalSpreads - 1 - rightStartSpread);
+    const rightRemaining = Math.max(0, totalSpreads - 1 - currentSpread);
     const rightStackCount = Math.min(8, rightRemaining);
     const rightStackSpreads = Array.from({ length: rightStackCount }, (_, idx) => {
       const step = idx + 1;
-      const spreadIdx = rightStartSpread + step;
+      const spreadIdx = currentSpread + step;
       return {
         step,
         spreadIdx,
@@ -380,7 +604,6 @@ export function BookGalleryStage({
         className="relative w-full max-w-6xl mx-auto flex items-center justify-center py-2 px-16 md:px-24 select-none"
         style={{ perspective: '2200px' }}
       >
-        {/* Main Book Spread Container (Wide Landscape Journal Ratio, NO glass effect on book) */}
         <div
           ref={stageRef}
           onPointerDown={handlePointerDown}
@@ -391,7 +614,7 @@ export function BookGalleryStage({
           style={{ transformStyle: 'preserve-3d' }}
           aria-label={`Spread buku halaman ${currentSpread + 1} dari ${totalSpreads}`}
         >
-          {/* Soft ambient shadow under the physical book (pure gradient, zero blur pass) */}
+          {/* Ambient ground shadow */}
           <div
             className="pointer-events-none absolute -inset-x-4 -bottom-6 h-12"
             style={{
@@ -399,12 +622,9 @@ export function BookGalleryStage({
             }}
           />
 
-          {/* LEFT FANNED STACK (Already turned thin page edges, max 8 sheets, sharply rotated 66-75deg) */}
+          {/* LEFT FANNED STACK (Max 8 thin angled page edges) */}
           {leftStackSpreads.map(({ step, spreadIdx, photo }) => {
             if (!photo) return null;
-            const offsetPx = (step - 1) * 13;
-            const rotY = 66 + step * 1.1;
-            const zDepth = -step * 12;
             return (
               <button
                 key={`left-stack-${spreadIdx}`}
@@ -417,35 +637,23 @@ export function BookGalleryStage({
                 }}
                 aria-label={`Buka halaman ${spreadIdx * 2 + 1}: ${photo.title}`}
                 style={{
-                  right: `calc(100% + ${offsetPx}px)`,
+                  right: `calc(100% + ${(step - 1) * 13}px)`,
                   width: '44px',
                   transformOrigin: 'right center',
-                  transform: `translate3d(0px, 0px, ${zDepth}px) rotateY(${rotY}deg)`,
-                  zIndex: 18 - step,
+                  transform: `translate3d(0px, 0px, ${-step * 12}px) rotateY(${66 + step * 1.1}deg)`,
+                  zIndex: 12 - step,
                 }}
                 className="absolute top-[1.5%] bottom-[1.5%] rounded-l-[8px] overflow-hidden bg-slate-900 cursor-pointer shadow-[-4px_6px_14px_rgba(0,0,0,0.45)] focus-visible:ring-2 focus-visible:ring-orange-500"
               >
-                <Image
-                  src={getThumbSrc(photo)}
-                  alt=""
-                  width={300}
-                  height={400}
-                  unoptimized
-                  loading="lazy"
-                  className="w-full h-full object-cover opacity-85"
-                />
-                {/* Inner stack depth shadow + thin crisp paper edge */}
+                <MemoStackThumb src={getThumbSrc(photo)} />
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-l from-black/55 via-black/15 to-white/15 border-l border-white/25" />
               </button>
             );
           })}
 
-          {/* RIGHT FANNED STACK (Upcoming thin page edges, max 8 sheets, sharply rotated -66 to -75deg) */}
+          {/* RIGHT FANNED STACK (Max 8 thin angled page edges) */}
           {rightStackSpreads.map(({ step, spreadIdx, photo }) => {
             if (!photo) return null;
-            const offsetPx = (step - 1) * 13;
-            const rotY = -(66 + step * 1.1);
-            const zDepth = -step * 12;
             return (
               <button
                 key={`right-stack-${spreadIdx}`}
@@ -458,192 +666,166 @@ export function BookGalleryStage({
                 }}
                 aria-label={`Buka halaman ${spreadIdx * 2 + 1}: ${photo.title}`}
                 style={{
-                  left: `calc(100% + ${offsetPx}px)`,
+                  left: `calc(100% + ${(step - 1) * 13}px)`,
                   width: '44px',
                   transformOrigin: 'left center',
-                  transform: `translate3d(0px, 0px, ${zDepth}px) rotateY(${rotY}deg)`,
-                  zIndex: 18 - step,
+                  transform: `translate3d(0px, 0px, ${-step * 12}px) rotateY(${-(66 + step * 1.1)}deg)`,
+                  zIndex: 12 - step,
                 }}
                 className="absolute top-[1.5%] bottom-[1.5%] rounded-r-[8px] overflow-hidden bg-slate-900 cursor-pointer shadow-[4px_6px_14px_rgba(0,0,0,0.45)] focus-visible:ring-2 focus-visible:ring-orange-500"
               >
-                <Image
-                  src={getThumbSrc(photo)}
-                  alt=""
-                  width={300}
-                  height={400}
-                  unoptimized
-                  loading="lazy"
-                  className="w-full h-full object-cover opacity-85"
-                />
-                {/* Inner stack depth shadow + thin crisp paper edge */}
+                <MemoStackThumb src={getThumbSrc(photo)} />
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/55 via-black/15 to-white/15 border-r border-white/25" />
               </button>
             );
           })}
 
-          {/* BASE STATIONARY LEFT PAGE */}
-          <motion.div
-            key={shouldReduceMotion ? `rm-left-${baseLeftSpread}` : 'base-left'}
-            initial={shouldReduceMotion ? { opacity: 0 } : false}
-            animate={{ opacity: 1 }}
-            transition={shouldReduceMotion ? { duration: 0.2 } : { duration: 0 }}
+          {/* STATIC INSIDE-LEFT COVER BASE (Photo 0) */}
+          <div
+            style={{ zIndex: 14, transform: 'translateZ(0px)' }}
             className="absolute left-0 top-0 w-1/2 h-full rounded-l-[14px] rounded-r-[2px] overflow-hidden bg-slate-950 shadow-[-6px_16px_32px_rgba(0,0,0,0.5)]"
           >
-            {baseLeftPhoto && (
-              <Image
-                src={getOpenSrc(baseLeftPhoto)}
-                alt={baseLeftPhoto.title}
-                width={600}
-                height={800}
-                unoptimized
-                preload={baseLeftSpread === 0}
-                loading={baseLeftSpread === 0 ? undefined : 'lazy'}
-                className="w-full h-full object-cover pointer-events-none"
+            {insideLeftCoverPhoto && (
+              <MemoSheetImage
+                src={getOpenSrc(insideLeftCoverPhoto)}
+                alt={insideLeftCoverPhoto.title}
+                isFirst={true}
               />
             )}
-            {/* Spine inner curve shadow on right edge of left page */}
             <div className="pointer-events-none absolute inset-y-0 right-0 w-12 bg-gradient-to-l from-black/60 via-black/20 to-transparent" />
             <div className="pointer-events-none absolute inset-y-0 left-0 w-2 bg-gradient-to-r from-white/12 to-transparent" />
-            {/* Cast shadow from landing/lifting sheet */}
-            {flipState && (
-              <motion.div
-                style={{ opacity: underLeftShadowOpacity }}
-                className="pointer-events-none absolute inset-0 bg-gradient-to-l from-black/75 via-black/35 to-transparent"
-              />
-            )}
-          </motion.div>
+          </div>
 
-          {/* BASE STATIONARY RIGHT PAGE */}
-          <motion.div
-            key={shouldReduceMotion ? `rm-right-${baseRightSpread}` : 'base-right'}
-            initial={shouldReduceMotion ? { opacity: 0 } : false}
-            animate={{ opacity: 1 }}
-            transition={shouldReduceMotion ? { duration: 0.2 } : { duration: 0 }}
+          {/* STATIC INSIDE-RIGHT BACK COVER BASE (Last Photo) */}
+          <div
+            style={{ zIndex: 14, transform: 'translateZ(0px)' }}
             className="absolute left-1/2 top-0 w-1/2 h-full rounded-r-[14px] rounded-l-[2px] overflow-hidden bg-slate-950 shadow-[6px_16px_32px_rgba(0,0,0,0.5)]"
           >
-            {baseRightPhoto ? (
-              <Image
-                src={getOpenSrc(baseRightPhoto)}
-                alt={baseRightPhoto.title}
-                width={600}
-                height={800}
-                unoptimized
-                preload={baseRightSpread === 0}
-                loading={baseRightSpread === 0 ? undefined : 'lazy'}
-                className="w-full h-full object-cover pointer-events-none"
+            {insideRightBackPhoto ? (
+              <MemoSheetImage
+                src={getOpenSrc(insideRightBackPhoto)}
+                alt={insideRightBackPhoto.title}
+                isFirst={false}
               />
             ) : (
               <div className="w-full h-full bg-[#0f1629] flex items-center justify-center text-xs text-slate-400">
                 Akhir Jurnal Foto
               </div>
             )}
-            {/* Spine inner curve shadow on left edge of right page */}
             <div className="pointer-events-none absolute inset-y-0 left-0 w-12 bg-gradient-to-r from-black/60 via-black/20 to-transparent" />
             <div className="pointer-events-none absolute inset-y-0 right-0 w-2 bg-gradient-to-l from-white/12 to-transparent" />
-            {/* Cast shadow from lifting/landing sheet */}
-            {flipState && (
-              <motion.div
-                style={{ opacity: underRightShadowOpacity }}
-                className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/75 via-black/35 to-transparent"
-              />
-            )}
-          </motion.div>
+          </div>
 
-          {/* CENTER BOOK SPINE CREASE LINE */}
-          <div className="pointer-events-none absolute left-1/2 top-0 bottom-0 w-[2px] -translate-x-1/2 bg-black/75 z-30" />
+          {/* PERSISTENT VIRTUALIZED 2-SIDED PHYSICAL SHEETS (Pure DOM divs + GPU refs, ZERO key/src changes!) */}
+          {desktopSheetWindow.map((sheetIdx) => {
+            const frontPhoto = items[sheetIdx * 2 + 1];
+            const backPhoto = items[(sheetIdx + 1) * 2];
+            const isTurnedLeft = sheetIdx < currentSpread;
 
-          {/* ACTIVE 2-SIDED FLIPPING SHEET (Only mounted during flip/drag, transform & opacity ONLY) */}
-          {flipState && (
-            <motion.div
-              style={{
-                transformOrigin: 'left center',
-                transformStyle: 'preserve-3d',
-                transform: desktopFlipTransform,
-                willChange: 'transform',
-                zIndex: 40,
-              }}
-              className="pointer-events-none absolute left-1/2 top-0 w-1/2 h-full"
-            >
-              {/* FRONT FACE (Visible 0deg -> -90deg) */}
+            let zIndex: number;
+            let staticZPx: number;
+            if (isTurnedLeft) {
+              const distFromTop = currentSpread - 1 - sheetIdx;
+              zIndex = 28 - distFromTop * 2;
+              staticZPx = Math.max(0.5, 3 - distFromTop * 0.5);
+            } else {
+              const distFromTop = sheetIdx - currentSpread;
+              zIndex = 28 - distFromTop * 2;
+              staticZPx = Math.max(0.5, 3 - distFromTop * 0.5);
+            }
+
+            const staticTransform = isTurnedLeft
+              ? `translateZ(${staticZPx}px) rotateY(-180deg)`
+              : `translateZ(${staticZPx}px) rotateY(0deg)`;
+
+            return (
               <div
-                style={{
-                  backfaceVisibility: 'hidden',
-                  WebkitBackfaceVisibility: 'hidden',
-                  transform: 'translateZ(1px)',
+                key={`desktop-sheet-${sheetIdx}`}
+                ref={(el) => {
+                  if (el) sheetRefs.current.set(sheetIdx, el);
+                  else sheetRefs.current.delete(sheetIdx);
                 }}
-                className="absolute inset-0 rounded-r-[14px] rounded-l-[2px] overflow-hidden bg-slate-950 shadow-[0_12px_30px_rgba(0,0,0,0.45)]"
+                style={{
+                  transformOrigin: 'left center',
+                  transformStyle: 'preserve-3d',
+                  transform: staticTransform,
+                  zIndex,
+                  contain: 'layout style',
+                }}
+                className="pointer-events-none absolute left-1/2 top-0 w-1/2 h-full"
               >
-                {sheetFrontPhoto ? (
-                  <Image
-                    src={getOpenSrc(sheetFrontPhoto)}
-                    alt={sheetFrontPhoto.title}
-                    width={600}
-                    height={800}
-                    unoptimized
-                    className="w-full h-full object-cover"
+                {/* FRONT FACE (Photo 2k+1) */}
+                <div
+                  style={{
+                    backfaceVisibility: 'hidden',
+                    WebkitBackfaceVisibility: 'hidden',
+                    transform: 'translateZ(0.5px)',
+                  }}
+                  className="absolute inset-0 rounded-r-[14px] rounded-l-[2px] overflow-hidden bg-slate-950"
+                >
+                  {frontPhoto && (
+                    <MemoSheetImage
+                      src={getOpenSrc(frontPhoto)}
+                      alt={frontPhoto.title}
+                      isFirst={sheetIdx === 0}
+                    />
+                  )}
+                  <div className="absolute inset-y-0 left-0 w-12 bg-gradient-to-r from-black/60 via-black/20 to-transparent" />
+                  <div className="absolute inset-y-0 right-0 w-2 bg-gradient-to-l from-white/12 to-transparent" />
+                  <div
+                    ref={(el) => {
+                      if (el) shadowFrontRefs.current.set(sheetIdx, el);
+                      else shadowFrontRefs.current.delete(sheetIdx);
+                    }}
+                    style={{ opacity: 0 }}
+                    className="absolute inset-0 bg-gradient-to-r from-black/15 via-black/55 to-black/20"
                   />
-                ) : (
-                  <div className="w-full h-full bg-[#0f1629]" />
-                )}
-                {/* Spine curve shadow */}
-                <div className="absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-black/55 via-black/15 to-transparent" />
-                {/* Moving paper-turn shadow */}
-                <motion.div
-                  style={{ opacity: turningShadowOpacity }}
-                  className="absolute inset-0 bg-gradient-to-r from-black/15 via-black/55 to-black/20"
-                />
-              </div>
+                </div>
 
-              {/* BACK FACE (Pre-rotated 180deg so it lands un-mirrored on left page, visible -90deg -> -180deg) */}
-              <div
-                style={{
-                  backfaceVisibility: 'hidden',
-                  WebkitBackfaceVisibility: 'hidden',
-                  transform: 'rotateY(180deg) translateZ(1px)',
-                }}
-                className="absolute inset-0 rounded-l-[14px] rounded-r-[2px] overflow-hidden bg-slate-950 shadow-[0_12px_30px_rgba(0,0,0,0.45)]"
-              >
-                {sheetBackPhoto ? (
-                  <Image
-                    src={getOpenSrc(sheetBackPhoto)}
-                    alt={sheetBackPhoto.title}
-                    width={600}
-                    height={800}
-                    unoptimized
-                    className="w-full h-full object-cover"
+                {/* BACK FACE (Photo 2(k+1)) */}
+                <div
+                  style={{
+                    backfaceVisibility: 'hidden',
+                    WebkitBackfaceVisibility: 'hidden',
+                    transform: 'rotateY(180deg) translateZ(0.5px)',
+                  }}
+                  className="absolute inset-0 rounded-l-[14px] rounded-r-[2px] overflow-hidden bg-slate-950"
+                >
+                  {backPhoto && (
+                    <MemoSheetImage
+                      src={getOpenSrc(backPhoto)}
+                      alt={backPhoto.title}
+                      isFirst={false}
+                    />
+                  )}
+                  <div className="absolute inset-y-0 right-0 w-12 bg-gradient-to-l from-black/60 via-black/20 to-transparent" />
+                  <div className="absolute inset-y-0 left-0 w-2 bg-gradient-to-r from-white/12 to-transparent" />
+                  <div
+                    ref={(el) => {
+                      if (el) shadowBackRefs.current.set(sheetIdx, el);
+                      else shadowBackRefs.current.delete(sheetIdx);
+                    }}
+                    style={{ opacity: 0 }}
+                    className="absolute inset-0 bg-gradient-to-l from-black/15 via-black/55 to-black/20"
                   />
-                ) : (
-                  <div className="w-full h-full bg-[#0f1629]" />
-                )}
-                {/* Spine curve shadow on right edge (which sits at center spine after landing on left) */}
-                <div className="absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-black/55 via-black/15 to-transparent" />
-                {/* Moving paper-turn shadow */}
-                <motion.div
-                  style={{ opacity: turningShadowOpacity }}
-                  className="absolute inset-0 bg-gradient-to-l from-black/15 via-black/55 to-black/20"
-                />
+                </div>
               </div>
-            </motion.div>
-          )}
+            );
+          })}
+
+          {/* CENTER SPINE CREASE LINE */}
+          <div
+            style={{ zIndex: 35 }}
+            className="pointer-events-none absolute left-1/2 top-0 bottom-0 w-[2px] -translate-x-1/2 bg-black/75"
+          />
         </div>
       </div>
     );
   }
 
-  // ==================== MOBILE PORTRAIT SINGLE UPRIGHT PAGE (Spine on Left) ====================
-  const isFlipNext = flipState?.direction === 'next';
-  const isFlipPrev = flipState?.direction === 'prev';
-
-  const mobileBasePhoto = isFlipNext ? items[flipState!.toIndex] : items[safeIndex];
-  const mobileSheetFrontPhoto = flipState
-    ? isFlipNext
-      ? items[flipState.fromIndex]
-      : items[flipState.toIndex]
-    : undefined;
-
-  // Compact thin edge stacks on mobile (max 4 sheets per side for ultra-smooth 60 FPS on mobile GPU)
-  const mobileLeftCount = Math.min(4, isFlipPrev ? Math.max(0, safeIndex - 1) : safeIndex);
-  const mobileRightCount = Math.min(4, Math.max(0, totalItems - 1 - (isFlipNext ? safeIndex + 1 : safeIndex)));
+  // ==================== MOBILE PORTRAIT PERSISTENT SHEETS (Spine on Left) ====================
+  const mobileLeftCount = Math.min(4, safeIndex);
+  const mobileRightCount = Math.min(4, Math.max(0, totalItems - 1 - safeIndex));
 
   return (
     <div
@@ -660,7 +842,7 @@ export function BookGalleryStage({
         style={{ transformStyle: 'preserve-3d' }}
         aria-label={`Halaman jurnal ${safeIndex + 1} dari ${totalItems}`}
       >
-        {/* Ambient shadow below book (pure gradient, zero blur pass) */}
+        {/* Ambient shadow */}
         <div
           className="pointer-events-none absolute -inset-x-3 -bottom-5 h-9"
           style={{
@@ -668,10 +850,10 @@ export function BookGalleryStage({
           }}
         />
 
-        {/* LEFT THIN STACK (Turned pages peeking at left edge of screen) */}
+        {/* LEFT THIN STACK */}
         {Array.from({ length: mobileLeftCount }, (_, idx) => {
           const step = idx + 1;
-          const targetIdx = (isFlipPrev ? safeIndex - 1 : safeIndex) - step;
+          const targetIdx = safeIndex - step;
           const photo = items[targetIdx];
           if (!photo) return null;
           return (
@@ -690,28 +872,20 @@ export function BookGalleryStage({
                 width: '26px',
                 transformOrigin: 'right center',
                 transform: `translate3d(0px, 0px, ${-step * 8}px) rotateY(${68 + step * 1.2}deg)`,
-                zIndex: 14 - step,
+                zIndex: 10 - step,
               }}
               className="absolute top-[2%] bottom-[2%] rounded-l-[6px] overflow-hidden bg-slate-900 cursor-pointer"
             >
-              <Image
-                src={getThumbSrc(photo)}
-                alt=""
-                width={300}
-                height={400}
-                unoptimized
-                loading="lazy"
-                className="w-full h-full object-cover opacity-80"
-              />
+              <MemoStackThumb src={getThumbSrc(photo)} />
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-l from-black/55 to-white/15 border-l border-white/20" />
             </button>
           );
         })}
 
-        {/* RIGHT THIN STACK (Upcoming pages peeking at right edge of screen) */}
+        {/* RIGHT THIN STACK */}
         {Array.from({ length: mobileRightCount }, (_, idx) => {
           const step = idx + 1;
-          const targetIdx = (isFlipNext ? safeIndex + 1 : safeIndex) + step;
+          const targetIdx = safeIndex + step;
           const photo = items[targetIdx];
           if (!photo) return null;
           return (
@@ -730,106 +904,110 @@ export function BookGalleryStage({
                 width: '26px',
                 transformOrigin: 'left center',
                 transform: `translate3d(0px, 0px, ${-step * 8}px) rotateY(${-(68 + step * 1.2)}deg)`,
-                zIndex: 14 - step,
+                zIndex: 10 - step,
               }}
               className="absolute top-[2%] bottom-[2%] rounded-r-[6px] overflow-hidden bg-slate-900 cursor-pointer"
             >
-              <Image
-                src={getThumbSrc(photo)}
-                alt=""
-                width={300}
-                height={400}
-                unoptimized
-                loading="lazy"
-                className="w-full h-full object-cover opacity-80"
-              />
+              <MemoStackThumb src={getThumbSrc(photo)} />
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/55 to-white/15 border-r border-white/20" />
             </button>
           );
         })}
 
-        {/* STATIONARY BASE PAGE (Single Upright Page with Left Spine) */}
-        <motion.div
-          key={shouldReduceMotion ? `rm-mobile-${safeIndex}` : 'base-mobile'}
-          initial={shouldReduceMotion ? { opacity: 0 } : false}
-          animate={{ opacity: 1 }}
-          transition={shouldReduceMotion ? { duration: 0.2 } : { duration: 0 }}
-          className="absolute inset-0 rounded-r-[14px] rounded-l-[3px] overflow-hidden bg-slate-950 shadow-[6px_14px_30px_rgba(0,0,0,0.55)]"
-        >
-          {mobileBasePhoto && (
-            <Image
-              src={getOpenSrc(mobileBasePhoto)}
-              alt={mobileBasePhoto.title}
-              width={600}
-              height={800}
-              unoptimized
-              preload={!flipState && safeIndex === 0}
-              fetchPriority={!flipState && safeIndex === 0 ? 'high' : undefined}
-              loading={!flipState && safeIndex === 0 ? undefined : 'lazy'}
-              className="w-full h-full object-cover pointer-events-none"
-            />
-          )}
-          {/* Left Spine Crease Shading */}
-          <div className="pointer-events-none absolute inset-y-0 left-0 w-9 bg-gradient-to-r from-black/60 via-black/20 to-transparent" />
-          <div className="pointer-events-none absolute inset-y-0 left-0 w-[2px] bg-black/80" />
-          {flipState && (
-            <motion.div
-              style={{ opacity: underRightShadowOpacity }}
-              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/75 via-black/35 to-transparent"
-            />
-          )}
-        </motion.div>
+        {/* PERSISTENT VIRTUALIZED MOBILE SHEETS (Pure DOM divs + GPU refs, ZERO Long Tasks!) */}
+        {mobileSheetWindow.map((sheetIdx) => {
+          const photo = items[sheetIdx];
+          if (!photo) return null;
 
-        {/* ACTIVE FLIPPING SHEET (Left Spine Pivot, Only Mounted During Flip/Drag) */}
-        {flipState && mobileSheetFrontPhoto && (
-          <motion.div
-            style={{
-              transformOrigin: 'left center',
-              transformStyle: 'preserve-3d',
-              transform: mobileFlipTransform,
-              opacity: mobileFlipOpacity,
-              willChange: 'transform, opacity',
-              zIndex: 40,
-            }}
-            className="pointer-events-none absolute inset-0"
-          >
-            {/* Front Face */}
-            <div
-              style={{
-                backfaceVisibility: 'hidden',
-                WebkitBackfaceVisibility: 'hidden',
-                transform: 'translateZ(1px)',
-              }}
-              className="absolute inset-0 rounded-r-[14px] rounded-l-[3px] overflow-hidden bg-slate-950 shadow-[0_12px_28px_rgba(0,0,0,0.5)]"
-            >
-              <Image
-                src={getOpenSrc(mobileSheetFrontPhoto)}
-                alt={mobileSheetFrontPhoto.title}
-                width={600}
-                height={800}
-                unoptimized
-                className="w-full h-full object-cover"
-              />
-              <div className="absolute inset-y-0 left-0 w-9 bg-gradient-to-r from-black/60 via-black/20 to-transparent" />
-              <motion.div
-                style={{ opacity: turningShadowOpacity }}
-                className="absolute inset-0 bg-gradient-to-r from-black/15 via-black/55 to-black/25"
-              />
-            </div>
+          const isTurnedLeft = sheetIdx < safeIndex;
+          const isCurrent = sheetIdx === safeIndex;
 
-            {/* Back Face (Paper reverse side visible as page clears 90deg) */}
+          let zIndex: number;
+          let staticZPx: number;
+          if (isTurnedLeft) {
+            const dist = safeIndex - 1 - sheetIdx;
+            zIndex = 12 - dist;
+            staticZPx = 0.5;
+          } else {
+            const dist = sheetIdx - safeIndex;
+            zIndex = 30 - dist * 2;
+            staticZPx = Math.max(0.5, 4 - dist * 0.6);
+          }
+
+          const staticTransform = isTurnedLeft
+            ? `translateZ(${staticZPx}px) rotateY(-140deg)`
+            : `translateZ(${staticZPx}px) rotateY(0deg)`;
+
+          const staticOpacity = isTurnedLeft ? 0 : 1;
+
+          return (
             <div
-              style={{
-                backfaceVisibility: 'hidden',
-                WebkitBackfaceVisibility: 'hidden',
-                transform: 'rotateY(180deg) translateZ(1px)',
+              key={`mobile-sheet-${sheetIdx}`}
+              ref={(el) => {
+                if (el) sheetRefs.current.set(sheetIdx, el);
+                else sheetRefs.current.delete(sheetIdx);
               }}
-              className="absolute inset-0 rounded-l-[14px] rounded-r-[3px] overflow-hidden bg-[#12192c]"
+              style={{
+                transformOrigin: 'left center',
+                transformStyle: 'preserve-3d',
+                transform: staticTransform,
+                opacity: staticOpacity,
+                zIndex,
+                contain: 'layout style',
+                transition: shouldReduceMotion ? 'opacity 0.2s ease' : undefined,
+              }}
+              className="pointer-events-none absolute inset-0"
             >
-              <div className="absolute inset-0 bg-gradient-to-l from-black/55 via-transparent to-white/10" />
+              {/* FRONT FACE */}
+              <div
+                style={{
+                  backfaceVisibility: 'hidden',
+                  WebkitBackfaceVisibility: 'hidden',
+                  transform: 'translateZ(0.5px)',
+                }}
+                className={`absolute inset-0 rounded-r-[14px] rounded-l-[3px] overflow-hidden bg-slate-950 ${
+                  isCurrent ? 'shadow-[6px_14px_30px_rgba(0,0,0,0.55)]' : ''
+                }`}
+              >
+                <MemoSheetImage
+                  src={getOpenSrc(photo)}
+                  alt={photo.title}
+                  isFirst={sheetIdx === 0}
+                />
+                <div className="absolute inset-y-0 left-0 w-9 bg-gradient-to-r from-black/60 via-black/20 to-transparent" />
+                <div className="absolute inset-y-0 left-0 w-[2px] bg-black/80" />
+                <div
+                  ref={(el) => {
+                    if (el) shadowFrontRefs.current.set(sheetIdx, el);
+                    else shadowFrontRefs.current.delete(sheetIdx);
+                  }}
+                  style={{ opacity: 0 }}
+                  className="absolute inset-0 bg-gradient-to-r from-black/15 via-black/55 to-black/25"
+                />
+              </div>
+
+              {/* BACK FACE */}
+              <div
+                style={{
+                  backfaceVisibility: 'hidden',
+                  WebkitBackfaceVisibility: 'hidden',
+                  transform: 'rotateY(180deg) translateZ(0.5px)',
+                }}
+                className="absolute inset-0 rounded-l-[14px] rounded-r-[3px] overflow-hidden bg-[#12192c]"
+              >
+                <div className="absolute inset-0 bg-gradient-to-l from-black/55 via-transparent to-white/10" />
+                <div
+                  ref={(el) => {
+                    if (el) shadowBackRefs.current.set(sheetIdx, el);
+                    else shadowBackRefs.current.delete(sheetIdx);
+                  }}
+                  style={{ opacity: 0 }}
+                  className="absolute inset-0 bg-black/30"
+                />
+              </div>
             </div>
-          </motion.div>
-        )}
+          );
+        })}
       </div>
     </div>
   );

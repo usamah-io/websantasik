@@ -20,7 +20,7 @@ import {
   FolderOpen,
   Check,
 } from 'lucide-react';
-import { getMediumUrl, getThumbnailUrl } from '@/lib/imageUtils';
+import { getThumbnailUrl } from '@/lib/imageUtils';
 import { MenuDrawer } from '@/components/layout/MenuDrawer';
 import { BookGalleryStage, type FlipCommand } from './BookGalleryStage';
 
@@ -200,23 +200,7 @@ export function HeroSlideshow({ photos = [] }: HeroSlideshowProps) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [drawerOpen, triggerFlip, lightboxOpen, viewMode, shouldReduceMotion, searchOpen]);
 
-  // Preload 2 next medium photos only (deferred so initial LCP is uncontested)
-  useEffect(() => {
-    if (typeof window === 'undefined' || items.length <= 1) return;
-    const timer = setTimeout(
-      () => {
-        const next1 = items[(safeIndex + 1) % items.length];
-        const next2 = items[(safeIndex + 2) % items.length];
-        [next1, next2].forEach((photo) => {
-          if (!photo?.imageUrl) return;
-          const img = new window.Image();
-          img.src = getMediumUrl(photo.imageUrl);
-        });
-      },
-      safeIndex === 0 ? 4500 : 150
-    );
-    return () => clearTimeout(timer);
-  }, [safeIndex, items]);
+  // Note: BookGalleryStage handles 4-ahead / 2-behind img.decode() preloading directly.
 
   // Group photos per kegiatan for Grid View
   const groupedItems = useMemo(() => {

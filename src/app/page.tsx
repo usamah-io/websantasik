@@ -20,7 +20,7 @@ export default function LandingPage() {
           }
         })
         .catch(() => {});
-    }, 3500);
+    }, 9000);
 
     return () => clearTimeout(timer);
   }, []);
