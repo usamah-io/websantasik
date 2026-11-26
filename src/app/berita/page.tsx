@@ -93,7 +93,7 @@ export default function NewsPage() {
                 </div>
 
                 <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
-                  <Calendar className="w-3.5 h-3.5 text-orange-500" />
+                  <Calendar className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                   <span>
                     {new Date(article.createdAt).toLocaleDateString('id-ID', {
                       day: 'numeric',
@@ -104,7 +104,7 @@ export default function NewsPage() {
                 </div>
 
                 <Link href={`/berita/${article.slug}`}>
-                  <h2 className="text-base font-bold text-[var(--text-primary)] leading-snug line-clamp-2 hover:text-orange-500">
+                  <h2 className="text-base font-bold text-[var(--text-primary)] leading-snug line-clamp-2 hover:text-[var(--accent-text)]">
                     {article.title}
                   </h2>
                 </Link>
@@ -122,7 +122,7 @@ export default function NewsPage() {
 
                 <Link
                   href={`/berita/${article.slug}`}
-                  className="min-h-[44px] px-3.5 rounded-xl glass-pill flex items-center gap-1.5 text-xs font-semibold text-orange-500 hover:text-[var(--text-primary)]"
+                  className="min-h-[44px] px-3.5 rounded-xl glass-pill flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-text)] hover:text-[var(--text-primary)]"
                 >
                   <span>Baca</span>
                   <ArrowRight className="w-3.5 h-3.5" />

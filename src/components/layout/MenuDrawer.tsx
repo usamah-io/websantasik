@@ -6,6 +6,7 @@ import {
   FolderOpen,
   BookOpen,
   LayoutGrid,
+  Download,
   FileText,
   Users,
   Info,
@@ -52,6 +53,9 @@ const THEME_OPTIONS: Array<{
   { id: 'light', label: 'Terang', Icon: Sun },
 ];
 
+// Cache auth session in memory once fetched so reopening the menu never triggers redundant requests
+let cachedMenuSession: any | undefined = undefined;
+
 export function MenuDrawer({
   isOpen,
   onClose,
@@ -62,7 +66,7 @@ export function MenuDrawer({
   const router = useRouter();
   const { theme, setTheme } = useTheme();
   const [aboutOpen, setAboutOpen] = useState(false);
-  const [session, setSession] = useState<any>(null);
+  const [session, setSession] = useState<any>(cachedMenuSession ?? null);
 
   const { closeWithHistory, consumeForNavigation, hasPushedEntry } = useOverlayHistory(
     'menu',
@@ -70,16 +74,36 @@ export function MenuDrawer({
     onClose
   );
 
-  // Lazy-fetch auth session only when menu opens
+  // Prefetch main menu destinations immediately; defer /api/auth/session check so cold auth never blocks route clicks
   useEffect(() => {
     if (!isOpen) return;
-    import('next-auth/react')
-      .then((mod) => mod.getSession())
-      .then((sess) => {
-        if (sess) setSession(sess);
-      })
-      .catch(() => {});
-  }, [isOpen]);
+    router.prefetch('/');
+    router.prefetch('/unduh');
+    router.prefetch('/berita');
+
+    if (cachedMenuSession !== undefined) {
+      setSession(cachedMenuSession);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      import('next-auth/react')
+        .then((mod) => mod.getSession())
+        .then((sess) => {
+          cachedMenuSession = sess || null;
+          if (!cancelled && sess) setSession(sess);
+        })
+        .catch(() => {
+          cachedMenuSession = null;
+        });
+    }, 900);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [isOpen, router]);
 
   // Close with Esc key
   useEffect(() => {
@@ -141,12 +165,14 @@ export function MenuDrawer({
   const isAdmin = userRole === 'super_admin' || userRole === 'admin';
   const isHome = pathname === '/';
   const isAlbumPage = pathname?.startsWith('/album/');
+  const isDownloadPage = pathname === '/unduh';
 
   return (
     <>
       {isOpen && (
         <div
-          className="fixed inset-0 z-50 flex justify-end md:bg-black/45"
+          className="fixed inset-0 z-50 flex justify-end"
+          style={{ backgroundColor: 'var(--backdrop-dim)' }}
           onClick={closeWithHistory}
           role="dialog"
           aria-modal="true"
@@ -183,7 +209,7 @@ export function MenuDrawer({
                   type="button"
                   onClick={closeWithHistory}
                   aria-label="Tutup menu"
-                  className="w-10 h-10 rounded-full glass-circle-btn flex items-center justify-center text-[var(--text-primary)] cursor-pointer shrink-0"
+                  className="w-10 h-10 rounded-full glass-circle-btn flex items-center justify-center text-[var(--icon-color)] cursor-pointer shrink-0"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -203,7 +229,7 @@ export function MenuDrawer({
                 >
                   <FolderOpen
                     className={`w-5 h-5 shrink-0 ${
-                      isHome ? 'text-orange-500' : 'text-[var(--text-muted)]'
+                      isHome ? 'text-[var(--accent-text)]' : 'text-[var(--text-muted)]'
                     }`}
                   />
                   <span>Semua Album</span>
@@ -222,7 +248,7 @@ export function MenuDrawer({
                   >
                     {viewMode === 'grid' ? (
                       <>
-                        <BookOpen className="w-5 h-5 shrink-0 text-orange-500" />
+                        <BookOpen className="w-5 h-5 shrink-0 text-[var(--accent-text)]" />
                         <span>Tampilan Buku</span>
                       </>
                     ) : (
@@ -234,7 +260,25 @@ export function MenuDrawer({
                   </button>
                 )}
 
-                {/* 3. Berita */}
+                {/* 3. Unduh Foto (right below Lihat Semua Foto) */}
+                <button
+                  type="button"
+                  onClick={() => navigateFromMenu('/unduh')}
+                  className={`w-full min-h-[56px] px-4 rounded-2xl flex items-center gap-4 text-[19px] md:text-[16px] font-medium text-left cursor-pointer transition-colors ${
+                    isDownloadPage
+                      ? 'glass-pill-active'
+                      : 'text-[var(--text-primary)] hover:bg-[var(--pill-bg-hover)]'
+                  }`}
+                >
+                  <Download
+                    className={`w-5 h-5 shrink-0 ${
+                      isDownloadPage ? 'text-[var(--accent-text)]' : 'text-[var(--text-muted)]'
+                    }`}
+                  />
+                  <span>Unduh Foto</span>
+                </button>
+
+                {/* 4. Berita */}
                 <button
                   type="button"
                   onClick={() => navigateFromMenu('/berita')}
@@ -247,7 +291,7 @@ export function MenuDrawer({
                   <FileText
                     className={`w-5 h-5 shrink-0 ${
                       pathname?.startsWith('/berita')
-                        ? 'text-orange-500'
+                        ? 'text-[var(--accent-text)]'
                         : 'text-[var(--text-muted)]'
                     }`}
                   />
@@ -264,7 +308,7 @@ export function MenuDrawer({
                         : 'text-[var(--text-primary)] hover:bg-[var(--pill-bg-hover)]'
                     }`}
                   >
-                    <LayoutDashboard className="w-5 h-5 text-orange-500 shrink-0" />
+                    <LayoutDashboard className="w-5 h-5 text-[var(--accent-text)] shrink-0" />
                     <span>Dashboard Admin</span>
                   </button>
                 )}
@@ -321,7 +365,7 @@ export function MenuDrawer({
                             : 'text-[var(--text-secondary)] hover:bg-[var(--pill-bg-hover)]'
                         }`}
                       >
-                        <Icon className={`w-4 h-4 ${active ? 'text-orange-500' : ''}`} />
+                        <Icon className={`w-4 h-4 ${active ? 'text-[var(--accent-text)]' : ''}`} />
                         <span>{label}</span>
                       </button>
                     );
@@ -372,7 +416,12 @@ export function MenuDrawer({
                   <button
                     type="button"
                     onClick={handleSignOut}
-                    className="w-full min-h-[50px] px-4 rounded-2xl flex items-center justify-center gap-2.5 text-sm font-semibold bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-400 cursor-pointer"
+                    className="w-full min-h-[50px] px-4 rounded-2xl flex items-center justify-center gap-2.5 text-sm font-semibold cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--danger-bg)',
+                      border: '1px solid var(--danger-border)',
+                      color: 'var(--danger-text)',
+                    }}
                   >
                     <LogOut className="w-4 h-4 shrink-0" />
                     <span>Keluar</span>

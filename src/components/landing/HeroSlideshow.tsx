@@ -471,8 +471,11 @@ export function HeroSlideshow({
                   style={{ backgroundColor: 'var(--progress-track)' }}
                 >
                   <div
-                    className="h-full bg-orange-500 rounded-full"
-                    style={{ width: `${Math.max(4, progressPercent)}%` }}
+                    className="h-full rounded-full"
+                    style={{
+                      width: `${Math.max(4, progressPercent)}%`,
+                      backgroundColor: 'var(--accent-bar)',
+                    }}
                   />
                 </div>
               </div>
@@ -489,7 +492,7 @@ export function HeroSlideshow({
               onClick={gridHistory.closeWithHistory}
               className="min-h-[44px] px-4 rounded-full glass-circle-btn inline-flex items-center gap-2 text-xs font-medium text-[var(--text-primary)] cursor-pointer"
             >
-              <ArrowLeft className="w-4 h-4 text-orange-500" />
+              <ArrowLeft className="w-4 h-4 text-[var(--accent-text)]" />
               <span>Tampilan Buku</span>
             </button>
           </div>
@@ -498,7 +501,7 @@ export function HeroSlideshow({
             <section key={kegiatanName} className="space-y-3">
               <div className="flex items-center justify-between border-b border-[var(--divider)] pb-2">
                 <div className="flex items-center gap-2">
-                  <FolderOpen className="w-4 h-4 text-orange-500 shrink-0" />
+                  <FolderOpen className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
                   <h2 className="font-semibold text-sm sm:text-base text-[var(--text-primary)]">
                     {kegiatanName}
                   </h2>
@@ -619,7 +622,7 @@ export function HeroSlideshow({
               style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 8px)' }}
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-center gap-2 text-xs text-orange-500 font-medium">
+              <div className="flex items-center justify-center gap-2 text-xs text-[var(--accent-text)] font-semibold">
                 <span>{currentPhoto.kegiatan}</span>
                 <span>•</span>
                 <span className="inline-flex items-center gap-1">

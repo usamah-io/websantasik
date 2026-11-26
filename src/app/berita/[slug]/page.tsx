@@ -26,7 +26,7 @@ export default async function NewsDetailPage({ params }: { params: Promise<{ slu
         href="/berita"
         className="inline-flex min-h-[44px] px-4 rounded-2xl glass-panel items-center gap-2 text-xs font-semibold text-[var(--text-primary)]"
       >
-        <ArrowLeft className="w-4 h-4 text-orange-500" />
+        <ArrowLeft className="w-4 h-4 text-[var(--accent-text)]" />
         <span>Kembali ke Berita</span>
       </Link>
 
@@ -38,11 +38,11 @@ export default async function NewsDetailPage({ params }: { params: Promise<{ slu
 
           <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--text-secondary)]">
             <span className="flex items-center gap-1.5">
-              <User className="w-4 h-4 text-orange-500" /> {article.author}
+              <User className="w-4 h-4 text-[var(--accent-text)]" /> {article.author}
             </span>
             <span>•</span>
             <span className="flex items-center gap-1.5">
-              <Calendar className="w-4 h-4 text-orange-500" />
+              <Calendar className="w-4 h-4 text-[var(--accent-text)]" />
               {new Date(article.createdAt).toLocaleDateString('id-ID', {
                 day: 'numeric',
                 month: 'long',

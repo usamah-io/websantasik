@@ -1,102 +1,173 @@
 @import "tailwindcss";
 
 :root,
-[data-theme="wallpaper"],
 [data-theme="dark"] {
   --background: #080c17;
   --foreground: #f8fafc;
   --accent: #f97316;
+  --accent-bar: #f97316;
+  --accent-text: #fb923c;
   --bg-gradient: radial-gradient(circle at 50% 18%, #17223b 0%, #0b101e 55%, #060912 100%);
   --text-primary: #f8fafc;
-  --text-secondary: #cbd5e1;
-  --text-muted: #94a3b8;
-  --text-subtle: rgba(255, 255, 255, 0.62);
-  --glass-bg: rgba(18, 24, 42, 0.64);
-  --glass-bg-fallback: rgba(16, 21, 36, 0.94);
+  --text-secondary: #dce4f0;
+  --text-muted: #b6c4da;
+  --text-subtle: rgba(248, 250, 252, 0.78);
+  --icon-color: #f8fafc;
+  --glass-bg: rgba(18, 24, 42, 0.68);
+  --glass-bg-fallback: rgba(16, 21, 36, 0.95);
   --glass-grad: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.01) 28%, rgba(255, 255, 255, 0) 100%);
-  --glass-border: rgba(255, 255, 255, 0.14);
-  --glass-highlight: rgba(255, 255, 255, 0.1);
+  --glass-border: rgba(255, 255, 255, 0.16);
+  --glass-highlight: rgba(255, 255, 255, 0.12);
   --glass-shadow: 0 12px 36px rgba(0, 0, 0, 0.36);
-  --circle-bg: rgba(255, 255, 255, 0.08);
-  --circle-bg-hover: rgba(255, 255, 255, 0.16);
-  --circle-bg-fallback: rgba(24, 30, 48, 0.92);
-  --circle-border: rgba(255, 255, 255, 0.16);
-  --circle-border-hover: rgba(255, 255, 255, 0.28);
-  --menu-scrim: rgba(7, 11, 22, 0.84);
-  --menu-panel-bg: rgba(12, 17, 30, 0.86);
-  --menu-panel-fallback: rgba(12, 17, 30, 0.96);
-  --folder-back-fill: rgba(255, 255, 255, 0.065);
-  --folder-back-stroke: rgba(255, 255, 255, 0.14);
+  --circle-bg: rgba(255, 255, 255, 0.1);
+  --circle-bg-hover: rgba(255, 255, 255, 0.18);
+  --circle-bg-fallback: rgba(24, 30, 48, 0.94);
+  --circle-border: rgba(255, 255, 255, 0.18);
+  --circle-border-hover: rgba(255, 255, 255, 0.32);
+  --backdrop-dim: rgba(0, 0, 0, 0.5);
+  --menu-scrim: rgba(7, 11, 22, 0.86);
+  --menu-panel-bg: rgba(12, 17, 30, 0.88);
+  --menu-panel-fallback: rgba(12, 17, 30, 0.97);
+  --folder-back-fill: rgba(255, 255, 255, 0.07);
+  --folder-back-stroke: rgba(255, 255, 255, 0.16);
   --folder-front-bg: rgba(255, 255, 255, 0.11);
-  --folder-front-grad: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.04) 34%, rgba(10, 14, 26, 0.3) 100%);
-  --folder-front-border: rgba(255, 255, 255, 0.18);
+  --folder-front-grad: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.04) 34%, rgba(10, 14, 26, 0.34) 100%);
+  --folder-front-border: rgba(255, 255, 255, 0.2);
   --folder-front-shadow: 0 20px 46px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.24);
-  --folder-front-fallback: rgba(24, 31, 52, 0.92);
+  --folder-front-fallback: rgba(24, 31, 52, 0.94);
   --folder-ground-shadow: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.68) 0%, rgba(0, 0, 0, 0) 72%);
   --folder-text: #ffffff;
-  --folder-text-sub: rgba(255, 255, 255, 0.78);
+  --folder-text-sub: rgba(255, 255, 255, 0.82);
   --blank-page-bg: #101729;
   --book-shadow: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0.28) 46%, rgba(0, 0, 0, 0) 74%);
   --book-reflect: linear-gradient(180deg, rgba(255, 255, 255, 0.095) 0%, rgba(255, 255, 255, 0.028) 46%, rgba(255, 255, 255, 0) 100%);
-  --progress-track: rgba(255, 255, 255, 0.18);
-  --divider: rgba(255, 255, 255, 0.11);
-  --pill-bg: rgba(255, 255, 255, 0.06);
-  --pill-bg-hover: rgba(255, 255, 255, 0.13);
-  --pill-border: rgba(255, 255, 255, 0.1);
-  --pill-border-hover: rgba(255, 255, 255, 0.22);
-  --pill-active-bg: rgba(249, 115, 22, 0.2);
-  --pill-active-border: rgba(249, 115, 22, 0.48);
+  --progress-track: rgba(255, 255, 255, 0.24);
+  --divider: rgba(255, 255, 255, 0.12);
+  --pill-bg: rgba(255, 255, 255, 0.08);
+  --pill-bg-hover: rgba(255, 255, 255, 0.15);
+  --pill-border: rgba(255, 255, 255, 0.14);
+  --pill-border-hover: rgba(255, 255, 255, 0.26);
+  --pill-active-bg: rgba(249, 115, 22, 0.22);
+  --pill-active-border: rgba(249, 115, 22, 0.55);
   --pill-active-text: #fff7ed;
-  --lightbox-bg: rgba(5, 8, 16, 0.93);
+  --danger-text: #fda4af;
+  --danger-bg: rgba(244, 63, 94, 0.16);
+  --danger-border: rgba(244, 63, 94, 0.36);
+  --lightbox-bg: rgba(5, 8, 16, 0.94);
   color-scheme: dark;
 }
 
+/* WALLPAPER theme: crisp bright text + deeper translucent glass circles so even very bright photos retain >= 4.5:1 contrast */
+[data-theme="wallpaper"] {
+  --background: #080c17;
+  --foreground: #ffffff;
+  --accent: #f97316;
+  --accent-bar: #fb923c;
+  --accent-text: #fdba74;
+  --bg-gradient: radial-gradient(circle at 50% 18%, #17223b 0%, #0b101e 55%, #060912 100%);
+  --text-primary: #ffffff;
+  --text-secondary: #e2e8f0;
+  --text-muted: #cbd5e1;
+  --text-subtle: rgba(255, 255, 255, 0.84);
+  --icon-color: #ffffff;
+  --glass-bg: rgba(12, 17, 30, 0.72);
+  --glass-bg-fallback: rgba(12, 17, 30, 0.95);
+  --glass-grad: linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.01) 28%, rgba(255, 255, 255, 0) 100%);
+  --glass-border: rgba(255, 255, 255, 0.2);
+  --glass-highlight: rgba(255, 255, 255, 0.14);
+  --glass-shadow: 0 12px 36px rgba(0, 0, 0, 0.42);
+  --circle-bg: rgba(10, 15, 28, 0.48);
+  --circle-bg-hover: rgba(15, 23, 42, 0.66);
+  --circle-bg-fallback: rgba(15, 23, 42, 0.92);
+  --circle-border: rgba(255, 255, 255, 0.24);
+  --circle-border-hover: rgba(255, 255, 255, 0.38);
+  --backdrop-dim: rgba(0, 0, 0, 0.54);
+  --menu-scrim: rgba(7, 11, 22, 0.86);
+  --menu-panel-bg: rgba(12, 17, 30, 0.88);
+  --menu-panel-fallback: rgba(12, 17, 30, 0.97);
+  --folder-back-fill: rgba(12, 17, 30, 0.34);
+  --folder-back-stroke: rgba(255, 255, 255, 0.2);
+  --folder-front-bg: rgba(15, 23, 42, 0.34);
+  --folder-front-grad: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(15, 23, 42, 0.18) 38%, rgba(8, 12, 23, 0.52) 100%);
+  --folder-front-border: rgba(255, 255, 255, 0.22);
+  --folder-front-shadow: 0 20px 46px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  --folder-front-fallback: rgba(20, 26, 44, 0.94);
+  --folder-ground-shadow: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0) 72%);
+  --folder-text: #ffffff;
+  --folder-text-sub: rgba(255, 255, 255, 0.86);
+  --blank-page-bg: #101729;
+  --book-shadow: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.8) 0%, rgba(0, 0, 0, 0.3) 46%, rgba(0, 0, 0, 0) 74%);
+  --book-reflect: linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.03) 46%, rgba(255, 255, 255, 0) 100%);
+  --progress-track: rgba(255, 255, 255, 0.28);
+  --divider: rgba(255, 255, 255, 0.15);
+  --pill-bg: rgba(15, 23, 42, 0.36);
+  --pill-bg-hover: rgba(15, 23, 42, 0.54);
+  --pill-border: rgba(255, 255, 255, 0.18);
+  --pill-border-hover: rgba(255, 255, 255, 0.3);
+  --pill-active-bg: rgba(249, 115, 22, 0.28);
+  --pill-active-border: rgba(251, 146, 60, 0.65);
+  --pill-active-text: #fff7ed;
+  --danger-text: #fda4af;
+  --danger-bg: rgba(244, 63, 94, 0.18);
+  --danger-border: rgba(244, 63, 94, 0.4);
+  --lightbox-bg: rgba(5, 8, 16, 0.94);
+  color-scheme: dark;
+}
+
+/* LIGHT theme: high-contrast dark typography (>= 4.5:1), frosted white glass buttons & dark icons, opacity >= 0.74 for subtle labels */
 [data-theme="light"] {
   --background: #e6edf7;
   --foreground: #0f172a;
   --accent: #f97316;
+  --accent-bar: #ea580c;
+  --accent-text: #c2410c;
   --bg-gradient: linear-gradient(180deg, #f3f6fc 0%, #e6edf8 52%, #dce5f3 100%);
   --text-primary: #0f172a;
-  --text-secondary: #334155;
-  --text-muted: #475569;
-  --text-subtle: rgba(15, 23, 42, 0.58);
-  --glass-bg: rgba(255, 255, 255, 0.62);
+  --text-secondary: #1e293b;
+  --text-muted: #334155;
+  --text-subtle: rgba(15, 23, 42, 0.76);
+  --icon-color: #0f172a;
+  --glass-bg: rgba(255, 255, 255, 0.72);
   --glass-bg-fallback: rgba(248, 250, 254, 0.96);
-  --glass-grad: linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.36) 40%, rgba(241, 245, 252, 0.5) 100%);
-  --glass-border: rgba(15, 23, 42, 0.11);
-  --glass-highlight: rgba(255, 255, 255, 0.88);
-  --glass-shadow: 0 12px 32px rgba(15, 23, 42, 0.11);
-  --circle-bg: rgba(255, 255, 255, 0.64);
-  --circle-bg-hover: rgba(255, 255, 255, 0.9);
-  --circle-bg-fallback: rgba(255, 255, 255, 0.94);
-  --circle-border: rgba(15, 23, 42, 0.12);
-  --circle-border-hover: rgba(15, 23, 42, 0.24);
-  --menu-scrim: rgba(241, 245, 252, 0.86);
-  --menu-panel-bg: rgba(255, 255, 255, 0.84);
-  --menu-panel-fallback: rgba(247, 250, 254, 0.97);
+  --glass-grad: linear-gradient(180deg, rgba(255, 255, 255, 0.84) 0%, rgba(255, 255, 255, 0.48) 44%, rgba(241, 245, 252, 0.64) 100%);
+  --glass-border: rgba(15, 23, 42, 0.14);
+  --glass-highlight: rgba(255, 255, 255, 0.92);
+  --glass-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+  --circle-bg: rgba(255, 255, 255, 0.82);
+  --circle-bg-hover: rgba(255, 255, 255, 0.96);
+  --circle-bg-fallback: rgba(255, 255, 255, 0.96);
+  --circle-border: rgba(15, 23, 42, 0.16);
+  --circle-border-hover: rgba(15, 23, 42, 0.28);
+  --backdrop-dim: rgba(15, 23, 42, 0.3);
+  --menu-scrim: rgba(241, 245, 252, 0.88);
+  --menu-panel-bg: rgba(255, 255, 255, 0.86);
+  --menu-panel-fallback: rgba(247, 250, 254, 0.98);
   --folder-back-fill: rgba(15, 23, 42, 0.06);
-  --folder-back-stroke: rgba(15, 23, 42, 0.13);
-  --folder-front-bg: rgba(255, 255, 255, 0.58);
-  --folder-front-grad: linear-gradient(180deg, rgba(255, 255, 255, 0.74) 0%, rgba(255, 255, 255, 0.44) 44%, rgba(241, 245, 252, 0.76) 100%);
-  --folder-front-border: rgba(255, 255, 255, 0.85);
-  --folder-front-shadow: 0 18px 40px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.92);
-  --folder-front-fallback: rgba(255, 255, 255, 0.94);
+  --folder-back-stroke: rgba(15, 23, 42, 0.14);
+  --folder-front-bg: rgba(255, 255, 255, 0.62);
+  --folder-front-grad: linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.48) 44%, rgba(241, 245, 252, 0.82) 100%);
+  --folder-front-border: rgba(255, 255, 255, 0.88);
+  --folder-front-shadow: 0 18px 40px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --folder-front-fallback: rgba(255, 255, 255, 0.95);
   --folder-ground-shadow: radial-gradient(ellipse at center, rgba(15, 23, 42, 0.26) 0%, rgba(15, 23, 42, 0) 72%);
   --folder-text: #0f172a;
-  --folder-text-sub: rgba(15, 23, 42, 0.68);
+  --folder-text-sub: rgba(15, 23, 42, 0.8);
   --blank-page-bg: #e9eef7;
-  --book-shadow: radial-gradient(ellipse at center, rgba(15, 23, 42, 0.34) 0%, rgba(15, 23, 42, 0.13) 48%, rgba(15, 23, 42, 0) 76%);
-  --book-reflect: linear-gradient(180deg, rgba(255, 255, 255, 0.58) 0%, rgba(255, 255, 255, 0.18) 48%, rgba(255, 255, 255, 0) 100%);
-  --progress-track: rgba(15, 23, 42, 0.16);
-  --divider: rgba(15, 23, 42, 0.1);
-  --pill-bg: rgba(15, 23, 42, 0.05);
-  --pill-bg-hover: rgba(15, 23, 42, 0.1);
-  --pill-border: rgba(15, 23, 42, 0.1);
-  --pill-border-hover: rgba(15, 23, 42, 0.2);
-  --pill-active-bg: rgba(249, 115, 22, 0.16);
-  --pill-active-border: rgba(249, 115, 22, 0.5);
-  --pill-active-text: #c2410c;
-  --lightbox-bg: rgba(241, 245, 251, 0.96);
+  --book-shadow: radial-gradient(ellipse at center, rgba(15, 23, 42, 0.36) 0%, rgba(15, 23, 42, 0.14) 48%, rgba(15, 23, 42, 0) 76%);
+  --book-reflect: linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.2) 48%, rgba(255, 255, 255, 0) 100%);
+  --progress-track: rgba(15, 23, 42, 0.26);
+  --divider: rgba(15, 23, 42, 0.13);
+  --pill-bg: rgba(255, 255, 255, 0.65);
+  --pill-bg-hover: rgba(255, 255, 255, 0.9);
+  --pill-border: rgba(15, 23, 42, 0.14);
+  --pill-border-hover: rgba(15, 23, 42, 0.26);
+  --pill-active-bg: rgba(234, 88, 12, 0.15);
+  --pill-active-border: rgba(234, 88, 12, 0.52);
+  --pill-active-text: #9a3412;
+  --danger-text: #be123c;
+  --danger-bg: rgba(225, 29, 72, 0.1);
+  --danger-border: rgba(225, 29, 72, 0.34);
+  --lightbox-bg: rgba(241, 245, 251, 0.97);
   color-scheme: light;
 }
 
@@ -118,6 +189,12 @@ body {
   overflow-x: hidden;
 }
 
+/* Guarantee WallpaperBackdrop is hidden immediately at CSS layer in Dark & Light modes (zero flash, zero bleed) */
+[data-theme="dark"] .wallpaper-backdrop,
+[data-theme="light"] .wallpaper-backdrop {
+  display: none !important;
+}
+
 /* Theme-aware Glass Surface (panels, search pill, cards) */
 .glass-panel {
   background-color: var(--glass-bg);
@@ -131,8 +208,9 @@ body {
 /* Circular Glass Icon Button (Top Bar back, menu, search, close) */
 .glass-circle-btn {
   background-color: var(--circle-bg);
+  color: var(--icon-color);
   border: 1px solid var(--circle-border);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14), inset 0 1px 0 var(--glass-highlight);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12), inset 0 1px 0 var(--glass-highlight);
   -webkit-backdrop-filter: blur(10px) saturate(130%);
   backdrop-filter: blur(10px) saturate(130%);
   transition: background-color 0.15s ease, border-color 0.15s ease;
@@ -203,9 +281,10 @@ body {
   }
 }
 
-/* Interactive pill inside Menu Drawer & controls */
+/* Interactive pill inside Menu Drawer, Album chips & controls */
 .glass-pill {
   background-color: var(--pill-bg);
+  color: var(--text-primary);
   border: 1px solid var(--pill-border);
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
@@ -220,6 +299,15 @@ body {
   background-color: var(--pill-active-bg);
   border: 1px solid var(--pill-active-border);
   color: var(--pill-active-text);
+}
+
+/* Hide scrollbars cleanly for horizontal album chip strip */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Pure fade-only overlay appearance (no forwards fill so backdrop-filter is never isolated after fade) */

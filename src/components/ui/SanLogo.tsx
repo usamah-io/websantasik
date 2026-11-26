@@ -15,7 +15,8 @@ interface SanLogoProps {
  * Circular SAN logo:
  * - Uses customSrc if provided (e.g. Sekolah Nusantara event logo)
  * - Otherwise automatically renders /public/logo-san.png once the file exists (detected on server with zero 404)
- * - Falls back to clean theme-aware circular "SAN" placeholder until /public/logo-san.png is added
+ * - Clean white circular badge frame so the blue bamboo SAN Tasikmalaya emblem stays crisp in all 3 themes
+ * - Falls back to clean theme-aware circular "SAN" placeholder if /public/logo-san.png is absent
  */
 export function SanLogo({
   customSrc,
@@ -28,14 +29,18 @@ export function SanLogo({
 
   if (imgSrc) {
     return (
-      <Image
-        src={imgSrc}
-        alt={alt}
-        width={sizePx}
-        height={sizePx}
-        unoptimized
-        className={`${sizeClass} rounded-full object-cover border border-[var(--circle-border)] shrink-0`}
-      />
+      <span
+        className={`${sizeClass} rounded-full overflow-hidden bg-white border border-[var(--circle-border)] shadow-[0_4px_12px_rgba(0,0,0,0.14)] inline-flex items-center justify-center shrink-0`}
+      >
+        <Image
+          src={imgSrc}
+          alt={alt}
+          width={sizePx}
+          height={sizePx}
+          unoptimized
+          className="w-full h-full object-cover"
+        />
+      </span>
     );
   }
 

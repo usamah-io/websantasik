@@ -186,10 +186,13 @@ function WallpaperBackdrop({ active, url }: { active: boolean; url: string | nul
           }}
         />
       )}
-      {/* Flat 54% dark scrim (lighter to composite than radial-gradient while keeping crisp contrast) */}
+      {/* Scrim with darker top/bottom edge bands so top bar & footer remain >= 4.5:1 legible even over bright white photos */}
       <div
         className="absolute inset-0"
-        style={{ backgroundColor: 'rgba(7, 11, 22, 0.54)' }}
+        style={{
+          background:
+            'linear-gradient(180deg, rgba(6, 10, 20, 0.78) 0%, rgba(7, 11, 22, 0.56) 22%, rgba(7, 11, 22, 0.56) 78%, rgba(6, 10, 20, 0.8) 100%)',
+        }}
       />
     </div>
   );

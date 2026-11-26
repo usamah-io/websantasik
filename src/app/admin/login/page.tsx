@@ -121,7 +121,7 @@ export default function AdminLoginPage() {
 
         <div className="pt-3 border-t border-[var(--divider)] flex items-center justify-between text-xs text-[var(--text-muted)]">
           <Link href="/" className="min-h-[44px] inline-flex items-center gap-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium">
-            <ArrowLeft className="w-4 h-4 text-orange-500" />
+            <ArrowLeft className="w-4 h-4 text-[var(--accent-text)]" />
             <span>Kembali ke Galeri</span>
           </Link>
         </div>

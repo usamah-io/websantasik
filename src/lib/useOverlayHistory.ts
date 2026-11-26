@@ -34,7 +34,8 @@ export function useOverlayHistory(
         hasEntryRef.current = true;
         return;
       }
-      window.history.pushState({ ...currentState, __sanOverlay: overlayKey }, '');
+      // Pass only custom marker so Next.js 16's patched history.pushState attaches its own internal tree cleanly
+      window.history.pushState({ __sanOverlay: overlayKey }, '');
       hasEntryRef.current = true;
     }
   }, [isOpen, overlayKey]);

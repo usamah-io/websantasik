@@ -1,0 +1,39 @@
+import type { Metadata } from 'next';
+import { getAlbumsIndex, getAlbumBySlug } from '@/data/albums';
+import { DownloadGalleryView, type DownloadAlbumGroup } from '@/components/gallery/DownloadGalleryView';
+
+export const metadata: Metadata = {
+  title: 'Unduh Foto | SAN Chapter Tasikmalaya',
+  description: 'Cari dan unduh dokumentasi foto resolusi penuh Senyum Anak Nusantara Chapter Tasikmalaya.',
+};
+
+export default function UnduhFotoPage() {
+  const summaries = getAlbumsIndex();
+
+  const albums: DownloadAlbumGroup[] = summaries.map((summary) => {
+    const full = getAlbumBySlug(summary.slug);
+    return {
+      slug: summary.slug,
+      judul: summary.judul,
+      tanggal: summary.tanggal,
+      coverBlur: summary.coverBlur,
+      photoCount: full?.photos.length || 0,
+      photos: (full?.photos || []).map((p, idx) => ({
+        id: p.id,
+        title: p.title,
+        thumb: p.thumb,
+        medium: p.medium,
+        blur: p.blur,
+        download: p.download || p.src,
+        fileName: p.fileName,
+        width: p.width,
+        height: p.height,
+        albumSlug: summary.slug,
+        albumTitle: summary.judul,
+        photoNumber: idx + 1,
+      })),
+    };
+  });
+
+  return <DownloadGalleryView albums={albums} />;
+}

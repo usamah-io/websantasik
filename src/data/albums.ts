@@ -24,6 +24,7 @@ export interface AlbumPhoto {
   medium: string;
   thumb: string;
   blur: string;
+  download: string;
   width: number;
   height: number;
   orientation: 'landscape' | 'portrait';

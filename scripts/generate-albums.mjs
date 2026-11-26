@@ -208,6 +208,8 @@ async function processAlbum(config) {
       const mediumUrl = `${folderUrl}/medium/${webpName}`;
       const blurUrl = `${folderUrl}/blur/${webpName}`;
       const srcUrl = path.extname(fileName).toLowerCase() === '.webp' ? `${folderUrl}/${fileName}` : mediumUrl;
+      // Full-resolution static file in /public for /unduh downloads (original file in album folder)
+      const downloadUrl = `${folderUrl}/${fileName}`;
 
       return {
         fileName,
@@ -216,6 +218,7 @@ async function processAlbum(config) {
         medium: mediumUrl,
         thumb: thumbUrl,
         blur: blurUrl,
+        download: downloadUrl,
         width: res.width,
         height: res.height,
         orientation: res.width > res.height ? 'landscape' : 'portrait',
@@ -264,6 +267,7 @@ async function processAlbum(config) {
         medium: mediumUrl,
         thumb: thumbUrl,
         blur: blurUrl,
+        download: mediumUrl,
         width,
         height,
         orientation: width > height ? 'landscape' : 'portrait',
@@ -291,6 +295,7 @@ async function processAlbum(config) {
     medium: item.medium,
     thumb: item.thumb,
     blur: item.blur,
+    download: item.download,
     width: item.width,
     height: item.height,
     orientation: item.orientation,
