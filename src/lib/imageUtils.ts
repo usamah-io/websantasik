@@ -29,15 +29,38 @@ export function convertGoogleDriveUrl(url?: string | null): string {
 }
 
 /**
- * Returns the ~400px thumbnail WebP path for local /images/ photos.
+ * Returns the ~400px thumbnail WebP path for local /images/ photos (used for side stacks & grid).
  */
 export function getThumbnailUrl(url?: string | null): string {
   const normalized = convertGoogleDriveUrl(url);
   if (!normalized) return '/images/thumbs/foto1.webp';
 
-  if (normalized.startsWith('/images/') && !normalized.startsWith('/images/thumbs/')) {
+  if (
+    normalized.startsWith('/images/') &&
+    !normalized.startsWith('/images/thumbs/') &&
+    !normalized.startsWith('/images/medium/')
+  ) {
     const fileName = normalized.replace('/images/', '');
     return `/images/thumbs/${fileName}`;
+  }
+
+  return normalized;
+}
+
+/**
+ * Returns the ~800px medium WebP path for local /images/ photos (used for open book spread pages).
+ */
+export function getMediumUrl(url?: string | null): string {
+  const normalized = convertGoogleDriveUrl(url);
+  if (!normalized) return '/images/medium/foto1.webp';
+
+  if (
+    normalized.startsWith('/images/') &&
+    !normalized.startsWith('/images/thumbs/') &&
+    !normalized.startsWith('/images/medium/')
+  ) {
+    const fileName = normalized.replace('/images/', '');
+    return `/images/medium/${fileName}`;
   }
 
   return normalized;
