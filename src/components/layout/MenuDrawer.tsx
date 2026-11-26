@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
+  FolderOpen,
   BookOpen,
   LayoutGrid,
   FileText,
@@ -23,7 +24,7 @@ import { InstagramIcon, YoutubeIcon } from '@/components/ui/SocialIcons';
 interface MenuDrawerProps {
   isOpen: boolean;
   onClose: () => void;
-  /** Optional Grid/Book view switcher when opened from the homepage gallery */
+  /** Optional Grid/Book view switcher when opened from an album page */
   viewMode?: 'book' | 'grid';
   onSelectViewMode?: (mode: 'book' | 'grid') => void;
 }
@@ -74,6 +75,7 @@ export function MenuDrawer({
   const userRole = (session?.user as any)?.role || 'user';
   const isAdmin = userRole === 'super_admin' || userRole === 'admin';
   const isHome = pathname === '/';
+  const isAlbumPage = pathname?.startsWith('/album/');
 
   return (
     <>
@@ -114,7 +116,18 @@ export function MenuDrawer({
 
               {/* Navigation Links */}
               <nav className="space-y-1.5" aria-label="Menu Utama">
-                {isHome && onSelectViewMode ? (
+                <Link
+                  href="/"
+                  onClick={onClose}
+                  className={`min-h-[46px] px-3.5 py-2.5 rounded-2xl flex items-center gap-3 text-sm font-medium ${
+                    isHome ? 'glass-pill-active' : 'glass-pill text-slate-200'
+                  }`}
+                >
+                  <FolderOpen className={`w-4 h-4 shrink-0 ${isHome ? 'text-orange-400' : 'text-slate-400'}`} />
+                  <span>Semua Album</span>
+                </Link>
+
+                {isAlbumPage && onSelectViewMode && (
                   <>
                     <button
                       type="button"
@@ -127,7 +140,7 @@ export function MenuDrawer({
                       }`}
                     >
                       <BookOpen className={`w-4 h-4 shrink-0 ${viewMode === 'book' ? 'text-orange-400' : 'text-slate-400'}`} />
-                      <span>Galeri Buku</span>
+                      <span>Tampilan Buku</span>
                     </button>
 
                     <button
@@ -144,17 +157,6 @@ export function MenuDrawer({
                       <span>Lihat Semua Foto</span>
                     </button>
                   </>
-                ) : (
-                  <Link
-                    href="/"
-                    onClick={onClose}
-                    className={`min-h-[46px] px-3.5 py-2.5 rounded-2xl flex items-center gap-3 text-sm font-medium ${
-                      isHome ? 'glass-pill-active' : 'glass-pill text-slate-200'
-                    }`}
-                  >
-                    <BookOpen className={`w-4 h-4 shrink-0 ${isHome ? 'text-orange-400' : 'text-slate-400'}`} />
-                    <span>Galeri</span>
-                  </Link>
                 )}
 
                 <Link

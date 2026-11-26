@@ -142,12 +142,11 @@ export function BookGalleryStage({
   const currentSpread = Math.floor(safeIndex / 2);
 
   const getOpenSrc = useCallback(
-    (photo?: GalleryPhoto) => (photo ? getMediumUrl(photo.imageUrl) : '/images/medium/foto1.webp'),
+    (photo?: GalleryPhoto) => (photo ? photo.mediumUrl || getMediumUrl(photo.imageUrl) : ''),
     []
   );
   const getThumbSrc = useCallback(
-    (photo?: GalleryPhoto) =>
-      photo ? photo.thumbUrl || getThumbnailUrl(photo.imageUrl) : '/images/thumbs/foto1.webp',
+    (photo?: GalleryPhoto) => (photo ? photo.thumbUrl || getThumbnailUrl(photo.imageUrl) : ''),
     []
   );
 

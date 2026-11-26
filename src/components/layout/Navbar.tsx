@@ -10,8 +10,8 @@ export function Navbar() {
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  // Homepage (/) renders its own floating super-clean Top Bar
-  if (pathname === '/') {
+  // Homepage (/) and album pages (/album/[slug]) render their own floating Super Clean Top Bar
+  if (pathname === '/' || pathname?.startsWith('/album/')) {
     return null;
   }
 

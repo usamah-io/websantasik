@@ -1,0 +1,234 @@
+{
+  "slug": "pertemuan-divisi",
+  "judul": "Pertemuan Pertama Seluruh Divisi",
+  "tanggal": "Januari 2026",
+  "folder": "/images",
+  "photoCount": 20,
+  "coverPhotos": [
+    "/images/thumbs/foto1.webp",
+    "/images/thumbs/foto2.webp",
+    "/images/thumbs/foto3.webp"
+  ],
+  "photos": [
+    {
+      "id": "pertemuan-divisi-1",
+      "fileName": "foto1.webp",
+      "title": "Pertemuan Pertama Seluruh Divisi #1",
+      "src": "/images/foto1.webp",
+      "medium": "/images/medium/foto1.webp",
+      "thumb": "/images/thumbs/foto1.webp",
+      "kegiatan": "Pertemuan Pertama Seluruh Divisi",
+      "tanggal": "Januari 2026",
+      "caption": "Dokumentasi Pertemuan Pertama Seluruh Divisi — SAN Chapter Tasikmalaya."
+    },
+    {
+      "id": "pertemuan-divisi-2",
+      "fileName": "foto2.webp",
+      "title": "Pertemuan Pertama Seluruh Divisi #2",
+      "src": "/images/foto2.webp",
+      "medium": "/images/medium/foto2.webp",
+      "thumb": "/images/thumbs/foto2.webp",
+      "kegiatan": "Pertemuan Pertama Seluruh Divisi",
+      "tanggal": "Januari 2026",
+      "caption": "Dokumentasi Pertemuan Pertama Seluruh Divisi — SAN Chapter Tasikmalaya."
+    },
+    {
+      "id": "pertemuan-divisi-3",
+      "fileName": "foto3.webp",
+      "title": "Pertemuan Pertama Seluruh Divisi #3",
+      "src": "/images/foto3.webp",
+      "medium": "/images/medium/foto3.webp",
+      "thumb": "/images/thumbs/foto3.webp",
+      "kegiatan": "Pertemuan Pertama Seluruh Divisi",
+      "tanggal": "Januari 2026",
+      "caption": "Dokumentasi Pertemuan Pertama Seluruh Divisi — SAN Chapter Tasikmalaya."
+    },
+    {
+      "id": "pertemuan-divisi-4",
+      "fileName": "foto4.webp",
+      "title": "Pertemuan Pertama Seluruh Divisi #4",
+      "src": "/images/foto4.webp",
+      "medium": "/images/medium/foto4.webp",
+      "thumb": "/images/thumbs/foto4.webp",
+      "kegiatan": "Pertemuan Pertama Seluruh Divisi",
+      "tanggal": "Januari 2026",
+      "caption": "Dokumentasi Pertemuan Pertama Seluruh Divisi — SAN Chapter Tasikmalaya."
+    },
+    {
+      "id": "pertemuan-divisi-5",
+      "fileName": "foto5.webp",
+      "title": "Pertemuan Pertama Seluruh Divisi #5",
+      "src": "/images/foto5.webp",
+      "medium": "/images/medium/foto5.webp",
+      "thumb": "/images/thumbs/foto5.webp",
+      "kegiatan": "Pertemuan Pertama Seluruh Divisi",
+      "tanggal": "Januari 2026",
+      "caption": "Dokumentasi Pertemuan Pertama Seluruh Divisi — SAN Chapter Tasikmalaya."
+    },
+    {
+      "id": "pertemuan-divisi-6",
+      "fileName": "foto6.webp",
+      "title": "Pertemuan Pertama Seluruh Divisi #6",
+      "src": "/images/foto6.webp",
+      "medium": "/images/medium/foto6.webp",
+      "thumb": "/images/thumbs/foto6.webp",
+      "kegiatan": "Pertemuan Pertama Seluruh Divisi",
+      "tanggal": "Januari 2026",
+      "caption": "Dokumentasi Pertemuan Pertama Seluruh Divisi — SAN Chapter Tasikmalaya."
+    },
+    {
+      "id": "pertemuan-divisi-7",
+      "fileName": "foto7.webp",
+      "title": "Pertemuan Pertama Seluruh Divisi #7",
+      "src": "/images/foto7.webp",
+      "medium": "/images/medium/foto7.webp",
+      "thumb": "/images/thumbs/foto7.webp",
+      "kegiatan": "Pertemuan Pertama Seluruh Divisi",
+      "tanggal": "Januari 2026",
+      "caption": "Dokumentasi Pertemuan Pertama Seluruh Divisi — SAN Chapter Tasikmalaya."
+    },
+    {
+      "id": "pertemuan-divisi-8",
+      "fileName": "foto8.webp",
+      "title": "Pertemuan Pertama Seluruh Divisi #8",
+      "src": "/images/foto8.webp",
+      "medium": "/images/medium/foto8.webp",
+      "thumb": "/images/thumbs/foto8.webp",
+      "kegiatan": "Pertemuan Pertama Seluruh Divisi",
+      "tanggal": "Januari 2026",
+      "caption": "Dokumentasi Pertemuan Pertama Seluruh Divisi — SAN Chapter Tasikmalaya."
+    },
+    {
+      "id": "pertemuan-divisi-9",
+      "fileName": "foto9.webp",
+      "title": "Pertemuan Pertama Seluruh Divisi #9",
+      "src": "/images/foto9.webp",
+      "medium": "/images/medium/foto9.webp",
+      "thumb": "/images/thumbs/foto9.webp",
+      "kegiatan": "Pertemuan Pertama Seluruh Divisi",
+      "tanggal": "Januari 2026",
+      "caption": "Dokumentasi Pertemuan Pertama Seluruh Divisi — SAN Chapter Tasikmalaya."
+    },
+    {
+      "id": "pertemuan-divisi-10",
+      "fileName": "foto10.webp",
+      "title": "Pertemuan Pertama Seluruh Divisi #10",
+      "src": "/images/foto10.webp",
+      "medium": "/images/medium/foto10.webp",
+      "thumb": "/images/thumbs/foto10.webp",
+      "kegiatan": "Pertemuan Pertama Seluruh Divisi",
+      "tanggal": "Januari 2026",
+      "caption": "Dokumentasi Pertemuan Pertama Seluruh Divisi — SAN Chapter Tasikmalaya."
+    },
+    {
+      "id": "pertemuan-divisi-11",
+      "fileName": "foto11.webp",
+      "title": "Pertemuan Pertama Seluruh Divisi #11",
+      "src": "/images/foto11.webp",
+      "medium": "/images/medium/foto11.webp",
+      "thumb": "/images/thumbs/foto11.webp",
+      "kegiatan": "Pertemuan Pertama Seluruh Divisi",
+      "tanggal": "Januari 2026",
+      "caption": "Dokumentasi Pertemuan Pertama Seluruh Divisi — SAN Chapter Tasikmalaya."
+    },
+    {
+      "id": "pertemuan-divisi-12",
+      "fileName": "foto12.webp",
+      "title": "Pertemuan Pertama Seluruh Divisi #12",
+      "src": "/images/foto12.webp",
+      "medium": "/images/medium/foto12.webp",
+      "thumb": "/images/thumbs/foto12.webp",
+      "kegiatan": "Pertemuan Pertama Seluruh Divisi",
+      "tanggal": "Januari 2026",
+      "caption": "Dokumentasi Pertemuan Pertama Seluruh Divisi — SAN Chapter Tasikmalaya."
+    },
+    {
+      "id": "pertemuan-divisi-13",
+      "fileName": "foto13.webp",
+      "title": "Pertemuan Pertama Seluruh Divisi #13",
+      "src": "/images/foto13.webp",
+      "medium": "/images/medium/foto13.webp",
+      "thumb": "/images/thumbs/foto13.webp",
+      "kegiatan": "Pertemuan Pertama Seluruh Divisi",
+      "tanggal": "Januari 2026",
+      "caption": "Dokumentasi Pertemuan Pertama Seluruh Divisi — SAN Chapter Tasikmalaya."
+    },
+    {
+      "id": "pertemuan-divisi-14",
+      "fileName": "foto14.webp",
+      "title": "Pertemuan Pertama Seluruh Divisi #14",
+      "src": "/images/foto14.webp",
+      "medium": "/images/medium/foto14.webp",
+      "thumb": "/images/thumbs/foto14.webp",
+      "kegiatan": "Pertemuan Pertama Seluruh Divisi",
+      "tanggal": "Januari 2026",
+      "caption": "Dokumentasi Pertemuan Pertama Seluruh Divisi — SAN Chapter Tasikmalaya."
+    },
+    {
+      "id": "pertemuan-divisi-15",
+      "fileName": "foto15.webp",
+      "title": "Pertemuan Pertama Seluruh Divisi #15",
+      "src": "/images/foto15.webp",
+      "medium": "/images/medium/foto15.webp",
+      "thumb": "/images/thumbs/foto15.webp",
+      "kegiatan": "Pertemuan Pertama Seluruh Divisi",
+      "tanggal": "Januari 2026",
+      "caption": "Dokumentasi Pertemuan Pertama Seluruh Divisi — SAN Chapter Tasikmalaya."
+    },
+    {
+      "id": "pertemuan-divisi-16",
+      "fileName": "foto16.webp",
+      "title": "Pertemuan Pertama Seluruh Divisi #16",
+      "src": "/images/foto16.webp",
+      "medium": "/images/medium/foto16.webp",
+      "thumb": "/images/thumbs/foto16.webp",
+      "kegiatan": "Pertemuan Pertama Seluruh Divisi",
+      "tanggal": "Januari 2026",
+      "caption": "Dokumentasi Pertemuan Pertama Seluruh Divisi — SAN Chapter Tasikmalaya."
+    },
+    {
+      "id": "pertemuan-divisi-17",
+      "fileName": "foto17.webp",
+      "title": "Pertemuan Pertama Seluruh Divisi #17",
+      "src": "/images/foto17.webp",
+      "medium": "/images/medium/foto17.webp",
+      "thumb": "/images/thumbs/foto17.webp",
+      "kegiatan": "Pertemuan Pertama Seluruh Divisi",
+      "tanggal": "Januari 2026",
+      "caption": "Dokumentasi Pertemuan Pertama Seluruh Divisi — SAN Chapter Tasikmalaya."
+    },
+    {
+      "id": "pertemuan-divisi-18",
+      "fileName": "foto18.webp",
+      "title": "Pertemuan Pertama Seluruh Divisi #18",
+      "src": "/images/foto18.webp",
+      "medium": "/images/medium/foto18.webp",
+      "thumb": "/images/thumbs/foto18.webp",
+      "kegiatan": "Pertemuan Pertama Seluruh Divisi",
+      "tanggal": "Januari 2026",
+      "caption": "Dokumentasi Pertemuan Pertama Seluruh Divisi — SAN Chapter Tasikmalaya."
+    },
+    {
+      "id": "pertemuan-divisi-19",
+      "fileName": "foto19.webp",
+      "title": "Pertemuan Pertama Seluruh Divisi #19",
+      "src": "/images/foto19.webp",
+      "medium": "/images/medium/foto19.webp",
+      "thumb": "/images/thumbs/foto19.webp",
+      "kegiatan": "Pertemuan Pertama Seluruh Divisi",
+      "tanggal": "Januari 2026",
+      "caption": "Dokumentasi Pertemuan Pertama Seluruh Divisi — SAN Chapter Tasikmalaya."
+    },
+    {
+      "id": "pertemuan-divisi-20",
+      "fileName": "foto20.webp",
+      "title": "Pertemuan Pertama Seluruh Divisi #20",
+      "src": "/images/foto20.webp",
+      "medium": "/images/medium/foto20.webp",
+      "thumb": "/images/thumbs/foto20.webp",
+      "kegiatan": "Pertemuan Pertama Seluruh Divisi",
+      "tanggal": "Januari 2026",
+      "caption": "Dokumentasi Pertemuan Pertama Seluruh Divisi — SAN Chapter Tasikmalaya."
+    }
+  ]
+}

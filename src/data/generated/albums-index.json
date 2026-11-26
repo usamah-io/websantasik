@@ -1,0 +1,26 @@
+[
+  {
+    "slug": "pertemuan-divisi",
+    "judul": "Pertemuan Pertama Seluruh Divisi",
+    "tanggal": "Januari 2026",
+    "folder": "/images",
+    "photoCount": 20,
+    "coverPhotos": [
+      "/images/thumbs/foto1.webp",
+      "/images/thumbs/foto2.webp",
+      "/images/thumbs/foto3.webp"
+    ]
+  },
+  {
+    "slug": "sekolah-nusantara",
+    "judul": "Sekolah Nusantara",
+    "tanggal": "Oktober 2026",
+    "folder": "/images/foto-san26",
+    "photoCount": 146,
+    "coverPhotos": [
+      "/images/foto-san26/thumbs/20261031_090031.webp",
+      "/images/foto-san26/thumbs/20261031_090041.webp",
+      "/images/foto-san26/thumbs/20261031_091749.webp"
+    ]
+  }
+]

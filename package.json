@@ -3,7 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "generate:albums": "node scripts/generate-albums.mjs",
+    "predev": "node scripts/generate-albums.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/generate-albums.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint"

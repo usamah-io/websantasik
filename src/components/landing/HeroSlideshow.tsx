@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
   Menu,
@@ -10,6 +11,7 @@ import {
   Calendar,
   FolderOpen,
   ArrowLeft,
+  ChevronLeft,
 } from 'lucide-react';
 import { getThumbnailUrl } from '@/lib/imageUtils';
 import { MenuDrawer } from '@/components/layout/MenuDrawer';
@@ -19,6 +21,7 @@ export interface GalleryPhoto {
   id: string;
   title: string;
   imageUrl: string;
+  mediumUrl?: string;
   thumbUrl?: string;
   kegiatan?: string;
   tanggal?: string;
@@ -27,57 +30,21 @@ export interface GalleryPhoto {
 
 interface HeroSlideshowProps {
   photos?: GalleryPhoto[];
+  albumTitle?: string;
+  albumLogo?: string;
+  showBackButton?: boolean;
 }
 
 // Ubah ke true setelah file /public/logo-san.png tersedia
 const USE_SAN_LOGO_IMAGE = false;
 const SAN_LOGO_SRC = '/logo-san.png';
 
-const KEGIATAN_GROUPS = [
-  'Bakti Sosial & Pendidikan Anak',
-  'Pelestarian Seni & Budaya Tasikmalaya',
-  'Aksi Peduli Lingkungan & Relawan',
-  'Musyawarah & Kebersamaan Pengurus',
-];
-
-const TANGGAL_LIST = [
-  '12 Jan 2026',
-  '28 Jan 2026',
-  '14 Feb 2026',
-  '02 Mar 2026',
-  '19 Mar 2026',
-  '05 Apr 2026',
-  '22 Apr 2026',
-  '10 Mei 2026',
-  '27 Mei 2026',
-  '15 Jun 2026',
-  '04 Jul 2026',
-  '21 Jul 2026',
-  '09 Agu 2026',
-  '17 Agu 2026',
-  '03 Sep 2026',
-  '20 Sep 2026',
-  '11 Okt 2026',
-  '28 Okt 2026',
-  '08 Nov 2026',
-  '22 Nov 2026',
-];
-
-export const DEFAULT_GALLERY_PHOTOS: GalleryPhoto[] = Array.from({ length: 20 }, (_, i) => {
-  const kegiatan = KEGIATAN_GROUPS[i % KEGIATAN_GROUPS.length];
-  const tanggal = TANGGAL_LIST[i % TANGGAL_LIST.length];
-  return {
-    id: `foto-${i + 1}`,
-    title: `${kegiatan} #${i + 1}`,
-    imageUrl: `/images/foto${i + 1}.webp`,
-    thumbUrl: `/images/thumbs/foto${i + 1}.webp`,
-    kegiatan,
-    tanggal,
-    caption: `Dokumentasi kegiatan ${kegiatan.toLowerCase()} bersama relawan SAN Chapter Tasikmalaya.`,
-  };
-});
-
-export function HeroSlideshow({ photos = [] }: HeroSlideshowProps) {
+export function HeroSlideshow({
+  photos = [],
+  albumTitle = 'SAN Chapter Tasikmalaya',
+  albumLogo,
+  showBackButton = true,
+}: HeroSlideshowProps) {
   const shouldReduceMotion = useReducedMotion();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'book' | 'grid'>('book');
@@ -90,19 +57,13 @@ export function HeroSlideshow({ photos = [] }: HeroSlideshowProps) {
   const progressBarRef = useRef<HTMLDivElement>(null);
   const scrubbingRef = useRef(false);
 
-  const rawItems = photos.length > 0 ? photos : DEFAULT_GALLERY_PHOTOS;
   const allItems = useMemo(
     () =>
-      rawItems.map((item, idx) => ({
+      photos.map((item) => ({
         ...item,
         thumbUrl: item.thumbUrl || getThumbnailUrl(item.imageUrl),
-        kegiatan: item.kegiatan || KEGIATAN_GROUPS[idx % KEGIATAN_GROUPS.length],
-        tanggal: item.tanggal || TANGGAL_LIST[idx % TANGGAL_LIST.length],
-        caption:
-          item.caption ||
-          `Dokumentasi kegiatan ${KEGIATAN_GROUPS[idx % KEGIATAN_GROUPS.length].toLowerCase()} SAN Chapter Tasikmalaya.`,
       })),
-    [rawItems]
+    [photos]
   );
 
   const items = useMemo(() => {
@@ -156,7 +117,6 @@ export function HeroSlideshow({ photos = [] }: HeroSlideshowProps) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [drawerOpen, triggerFlip, lightboxOpen, searchOpen]);
 
-  // Scrub thin 2px progress indicator line (no bulky knob)
   const updateIndexFromClientX = useCallback(
     (clientX: number) => {
       const bar = progressBarRef.current;
@@ -169,16 +129,15 @@ export function HeroSlideshow({ photos = [] }: HeroSlideshowProps) {
     [items.length]
   );
 
-  // Group items per kegiatan for Grid View ("Lihat Semua Foto")
   const groupedItems = useMemo(() => {
     const groups: Record<string, Array<{ photo: GalleryPhoto; globalIndex: number }>> = {};
     items.forEach((photo, idx) => {
-      const key = photo.kegiatan || 'Dokumentasi Kegiatan';
+      const key = photo.kegiatan || albumTitle;
       if (!groups[key]) groups[key] = [];
       groups[key].push({ photo, globalIndex: idx });
     });
     return Object.entries(groups);
-  }, [items]);
+  }, [items, albumTitle]);
 
   const formatCounter = (num: number) => String(num).padStart(2, '0');
   const progressPercent = items.length > 1 ? (safeIndex / (items.length - 1)) * 100 : 100;
@@ -189,41 +148,60 @@ export function HeroSlideshow({ photos = [] }: HeroSlideshowProps) {
 
   return (
     <div className="min-h-screen flex flex-col justify-between relative select-none overflow-hidden">
-      {/* 1. SUPER CLEAN FLOATING TOP BAR (No big panel box!) */}
+      {/* 1. SUPER CLEAN FLOATING TOP BAR (Back chevron + Logo | Album Title + Count | Menu + Search) */}
       <header className="relative z-30 w-full max-w-5xl mx-auto px-4 sm:px-6 pt-4 sm:pt-5 pb-2">
         <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3">
-          {/* Left: SAN circular logo (~40px; easy swap to /logo-san.png) */}
-          <div className="flex items-center">
-            {USE_SAN_LOGO_IMAGE ? (
+          {/* Left: Back button (circular chevron) + SAN/Album Logo */}
+          <div className="flex items-center gap-2 shrink-0">
+            {showBackButton && (
+              <Link
+                href="/"
+                aria-label="Kembali ke Semua Album"
+                className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full glass-circle-btn flex items-center justify-center text-slate-100 hover:text-white"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </Link>
+            )}
+
+            {albumLogo ? (
+              <Image
+                src={albumLogo}
+                alt={`Logo ${albumTitle}`}
+                width={40}
+                height={40}
+                unoptimized
+                className="w-10 h-10 rounded-full object-cover border border-white/15 hidden sm:block"
+              />
+            ) : USE_SAN_LOGO_IMAGE ? (
               <Image
                 src={SAN_LOGO_SRC}
                 alt="Logo SAN Chapter Tasikmalaya"
                 width={40}
                 height={40}
                 unoptimized
-                className="w-10 h-10 rounded-full object-cover border border-white/15"
+                className="w-10 h-10 rounded-full object-cover border border-white/15 hidden sm:block"
               />
             ) : (
               <div
                 aria-label="Logo SAN"
-                className="w-10 h-10 rounded-full bg-white/10 border border-white/20 flex items-center justify-center text-[11px] font-bold tracking-wider text-white shrink-0"
+                className="w-10 h-10 rounded-full bg-white/10 border border-white/20 hidden sm:flex items-center justify-center text-[11px] font-bold tracking-wider text-white shrink-0"
               >
                 SAN
               </div>
             )}
           </div>
 
-          {/* Center: Title + Dynamic Photo Count */}
+          {/* Center: Album Title + Dynamic Photo Count */}
           <div className="min-w-0 text-center">
             <h1 className="font-semibold text-sm sm:text-base text-white truncate tracking-tight">
-              SAN Chapter Tasikmalaya
+              {albumTitle}
             </h1>
             <p className="text-[11px] sm:text-xs text-slate-400 font-medium mt-0.5">
               {items.length} Foto
             </p>
           </div>
 
-          {/* Right: ONLY 2 circular thin-glass buttons (Menu & Search, >= 44px) */}
+          {/* Right: 2 circular glass buttons (Menu & Search, >= 44px) */}
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
@@ -261,7 +239,7 @@ export function HeroSlideshow({ photos = [] }: HeroSlideshowProps) {
                 setSearchQuery(e.target.value);
                 setCurrentIndex(0);
               }}
-              placeholder="Cari foto atau kegiatan..."
+              placeholder="Cari foto di album ini..."
               autoFocus
               className="w-full bg-transparent text-sm text-white placeholder:text-slate-400 focus:outline-none"
             />
@@ -279,18 +257,27 @@ export function HeroSlideshow({ photos = [] }: HeroSlideshowProps) {
         )}
       </header>
 
-      {/* 2. CENTER: 3D OPEN-BOOK JOURNAL OR GROUPED GRID VIEW ("Lihat Semua Foto") */}
+      {/* 2. CENTER: 3D OPEN-BOOK JOURNAL OR GROUPED GRID VIEW */}
       {items.length === 0 ? (
         <div className="flex-1 flex items-center justify-center p-6">
           <div className="text-center max-w-xs space-y-3">
             <p className="text-sm font-medium text-white">Foto tidak ditemukan</p>
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              className="min-h-[44px] px-5 py-2 rounded-full glass-circle-btn text-xs font-medium text-white cursor-pointer"
-            >
-              Tampilkan Semua Foto
-            </button>
+            {searchQuery ? (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="min-h-[44px] px-5 py-2 rounded-full glass-circle-btn text-xs font-medium text-white cursor-pointer"
+              >
+                Tampilkan Semua Foto
+              </button>
+            ) : (
+              <Link
+                href="/"
+                className="inline-flex items-center min-h-[44px] px-5 py-2 rounded-full glass-circle-btn text-xs font-medium text-white"
+              >
+                Kembali ke Semua Album
+              </Link>
+            )}
           </div>
         </div>
       ) : viewMode === 'book' ? (
@@ -303,7 +290,6 @@ export function HeroSlideshow({ photos = [] }: HeroSlideshowProps) {
           />
         </div>
       ) : (
-        /* GRID VIEW (Opened from Menu Drawer -> "Lihat Semua Foto") */
         <div className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-4 pb-12 space-y-7">
           <div className="flex items-center justify-between">
             <button
@@ -361,7 +347,7 @@ export function HeroSlideshow({ photos = [] }: HeroSlideshowProps) {
         </div>
       )}
 
-      {/* 3. SUPER CLEAN BOTTOM AREA (Thin 2px Progress Line + Small Counter + SENYUM ANAK NUSANTARA) */}
+      {/* 3. SUPER CLEAN BOTTOM AREA (Thin 2px Progress Line + Counter + SENYUM ANAK NUSANTARA) */}
       <footer className="relative z-20 w-full px-4 pt-2 pb-5 sm:pb-7 flex flex-col items-center gap-3.5">
         {viewMode === 'book' && items.length > 0 && (
           <div className="flex flex-col items-center gap-1.5">
@@ -369,7 +355,6 @@ export function HeroSlideshow({ photos = [] }: HeroSlideshowProps) {
               {formatCounter(safeIndex + 1)} / {formatCounter(items.length)}
             </span>
 
-            {/* Draggable 2px thin progress indicator without bulky knob */}
             <div
               ref={progressBarRef}
               role="slider"
@@ -421,7 +406,7 @@ export function HeroSlideshow({ photos = [] }: HeroSlideshowProps) {
         </p>
       </footer>
 
-      {/* 4. GLASS MENU DRAWER (Contains "Lihat Semua Foto" Grid toggle) */}
+      {/* 4. GLASS MENU DRAWER */}
       <MenuDrawer
         isOpen={drawerOpen}
         onClose={() => setDrawerOpen(false)}
@@ -432,7 +417,7 @@ export function HeroSlideshow({ photos = [] }: HeroSlideshowProps) {
         }}
       />
 
-      {/* 5. SIMPLE LIGHTBOX FULLSCREEN (Opened when tapping a photo in Grid View) */}
+      {/* 5. LIGHTBOX FULLSCREEN (Grid View) */}
       <AnimatePresence>
         {lightboxOpen && currentPhoto && (
           <motion.div
