@@ -1,14 +1,16 @@
+import Image from 'next/image';
 import { getNewsBySlug } from '@/app/actions/newsActions';
 import { RetroCard } from '@/components/ui/RetroCard';
 import { Badge } from '@/components/ui/Badge';
 import { RetroButton } from '@/components/ui/RetroButton';
+import { getThumbnailUrl } from '@/lib/imageUtils';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, Calendar, Eye, User, Share2, Camera } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
-const FALLBACK_NEWS_IMAGE = '/images/san-activity.jpg';
+const FALLBACK_NEWS_IMAGE = '/images/san-activity.webp';
 
 export default async function NewsDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -22,10 +24,9 @@ export default async function NewsDetailPage({ params }: { params: Promise<{ slu
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 py-4 relative z-10">
-      {/* High-z-index Back Button Container */}
       <div className="relative z-30 inline-block">
         <Link href="/berita">
-          <RetroButton variant="outline" size="sm" className="bg-white border-3 shadow-[3px_3px_0px_0px_#000]">
+          <RetroButton variant="outline" size="sm" className="bg-white">
             <ArrowLeft className="w-4 h-4 text-slate-950" /> Kembali ke Daftar Berita
           </RetroButton>
         </Link>
@@ -60,10 +61,15 @@ export default async function NewsDetailPage({ params }: { params: Promise<{ slu
         </div>
 
         {/* Primary Cover Image */}
-        <div className="rounded-2xl border-3 border-black overflow-hidden max-h-[420px] bg-slate-100 shadow-[4px_4px_0px_0px_#000]">
-          <img
+        <div className="rounded-2xl border-2 border-black overflow-hidden max-h-[420px] bg-slate-100">
+          <Image
             src={displayImage}
             alt={article.title}
+            width={1024}
+            height={768}
+            quality={80}
+            preload={true}
+            sizes="(max-width: 1024px) 100vw, 896px"
             className="w-full h-full object-cover"
           />
         </div>
@@ -89,12 +95,16 @@ export default async function NewsDetailPage({ params }: { params: Promise<{ slu
               {article.images.map((imgUrl: string, idx: number) => (
                 <div
                   key={idx}
-                  className="relative aspect-[4/3] rounded-2xl border-2 border-black overflow-hidden bg-slate-900 shadow-[4px_4px_0px_0px_#000] group"
+                  className="relative aspect-[4/3] rounded-2xl border-2 border-black overflow-hidden bg-slate-900"
                 >
-                  <img
-                    src={imgUrl}
+                  <Image
+                    src={getThumbnailUrl(imgUrl)}
                     alt={`Dokumentasi tambahan ${idx + 1}`}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    width={400}
+                    height={300}
+                    loading="lazy"
+                    sizes="(max-width: 768px) 100vw, 33vw"
+                    className="w-full h-full object-cover"
                   />
                   <div className="absolute top-2 left-2">
                     <span className="px-2 py-0.5 rounded-md bg-amber-400 border border-black font-black text-[10px] text-slate-950">

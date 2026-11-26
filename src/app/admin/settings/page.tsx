@@ -103,7 +103,7 @@ export default function AdminSettingsPage() {
                   <span>Form Tautan Media Sosial Resmi</span>
                 </h3>
                 {savedSuccess && (
-                  <Badge variant="green" className="text-xs bg-emerald-300 text-slate-950 font-black animate-bounce">
+                  <Badge variant="green" className="text-xs bg-emerald-300 text-slate-950 font-black">
                     <Check className="w-3.5 h-3.5 inline mr-1" /> Tersimpan!
                   </Badge>
                 )}

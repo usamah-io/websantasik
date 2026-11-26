@@ -1,15 +1,17 @@
 /**
- * Converts Google Drive sharing URLs into direct embeddable image URLs using Google CDN.
- * Handles patterns:
- * - https://drive.google.com/file/d/FILE_ID/view?usp=sharing
- * - https://drive.google.com/open?id=FILE_ID
- * - https://drive.google.com/uc?id=FILE_ID
+ * Converts Google Drive sharing URLs into direct embeddable image URLs using Google CDN,
+ * and normalizes legacy local /images/*.jpg or *.png paths to optimized .webp assets.
  */
 export function convertGoogleDriveUrl(url?: string | null): string {
   if (!url || typeof url !== 'string') return '';
 
   const trimmed = url.trim();
   if (!trimmed) return '';
+
+  // Normalize local /images/*.jpg or .png to .webp
+  if (trimmed.startsWith('/images/') && /\.(jpe?g|png)$/i.test(trimmed)) {
+    return trimmed.replace(/\.(jpe?g|png)$/i, '.webp');
+  }
 
   // Match /file/d/FILE_ID/
   const fileDMatch = trimmed.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
@@ -24,4 +26,19 @@ export function convertGoogleDriveUrl(url?: string | null): string {
   }
 
   return trimmed;
+}
+
+/**
+ * Returns the ~400px thumbnail WebP path for local /images/ photos.
+ */
+export function getThumbnailUrl(url?: string | null): string {
+  const normalized = convertGoogleDriveUrl(url);
+  if (!normalized) return '/images/thumbs/foto1.webp';
+
+  if (normalized.startsWith('/images/') && !normalized.startsWith('/images/thumbs/')) {
+    const fileName = normalized.replace('/images/', '');
+    return `/images/thumbs/${fileName}`;
+  }
+
+  return normalized;
 }

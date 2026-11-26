@@ -8,7 +8,7 @@ import { requireAdminSession } from '@/lib/auth';
 import { convertGoogleDriveUrl } from '@/lib/imageUtils';
 import { uploadImageToCloudinary } from '@/lib/cloudinary';
 
-const FALLBACK_PHOTO_URL = '/images/san-activity.jpg';
+const FALLBACK_PHOTO_URL = '/images/san-activity.webp';
 const DUMMY_MEMBER_NAMES = [
   'Salman Al Farisi',
   'M. Wildan Febrian',

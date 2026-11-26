@@ -6,12 +6,13 @@ import { Gallery } from '@/lib/models/Gallery';
 import { uploadImageToCloudinary } from '@/lib/cloudinary';
 import { recordAuditLog } from '@/lib/audit';
 import { requireAdminSession } from '@/lib/auth';
-import { convertGoogleDriveUrl } from '@/lib/imageUtils';
+import { convertGoogleDriveUrl, getThumbnailUrl } from '@/lib/imageUtils';
 
 const initialGalleryPhotos = Array.from({ length: 20 }, (_, i) => ({
   id: `gallery-foto-${i + 1}`,
   title: `Dokumentasi Kegiatan #${i + 1}`,
-  imageUrl: `/images/foto${i + 1}.jpg`,
+  imageUrl: `/images/foto${i + 1}.webp`,
+  thumbUrl: `/images/thumbs/foto${i + 1}.webp`,
   caption: i % 2 === 0
     ? `Aksi Sosial & Pendampingan Pembinaan Anak Nusantara #${i + 1}`
     : `Kebersamaan & Musyawarah Pengurus San Chapter Tasikmalaya #${i + 1}`,
@@ -29,6 +30,7 @@ export async function getGalleryPhotos() {
         id: doc._id.toString(),
         title: doc.title,
         imageUrl: convertGoogleDriveUrl(doc.imageUrl),
+        thumbUrl: getThumbnailUrl(doc.imageUrl),
         caption: doc.caption || '',
         order: doc.order || 0,
         isFeatured: doc.isFeatured,
@@ -51,7 +53,7 @@ export async function addGalleryPhotoAction(formData: FormData) {
   const imageUrlInput = formData.get('imageUrl') as string | null;
   const imageFile = formData.get('image') as File | null;
 
-  let finalImageUrl = '/images/foto1.jpg';
+  let finalImageUrl = '/images/foto1.webp';
 
   if (imageFile && imageFile.size > 0 && imageFile.name) {
     const bytes = await imageFile.arrayBuffer();
@@ -84,6 +86,7 @@ export async function addGalleryPhotoAction(formData: FormData) {
       id: createdId,
       title,
       imageUrl: finalImageUrl,
+      thumbUrl: getThumbnailUrl(finalImageUrl),
       caption,
       order: Date.now(),
       isFeatured: true,

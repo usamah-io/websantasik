@@ -9,7 +9,7 @@ import Link from 'next/link';
 import { Newspaper, Plus, Trash2, ArrowLeft, Eye, Pencil, Image as ImageIcon, X, RotateCw, AlertTriangle, Crop, CheckCircle } from 'lucide-react';
 import { ImageCropperModal } from '@/components/ui/ImageCropperModal';
 
-const FALLBACK_NEWS_IMAGE = '/images/san-activity.jpg';
+const FALLBACK_NEWS_IMAGE = '/images/san-activity.webp';
 
 export default function AdminBeritaPage() {
   const [articles, setArticles] = useState<any[]>([]);
@@ -163,7 +163,7 @@ export default function AdminBeritaPage() {
 
       {/* Modal Form Create / Edit News */}
       {showModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3 sm:p-4">
           <div className="bg-white border-4 border-black rounded-3xl p-4 sm:p-6 md:p-8 max-w-2xl w-full space-y-4 shadow-[8px_8px_0px_0px_#000] max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b-2 border-slate-200 pb-3">
               <h2 className="text-lg sm:text-xl font-black text-slate-950 flex items-center gap-2">

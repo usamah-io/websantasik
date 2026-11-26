@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useSession } from 'next-auth/react';
 import { RetroCard } from '@/components/ui/RetroCard';
 import { RetroButton } from '@/components/ui/RetroButton';
 import { Badge } from '@/components/ui/Badge';
@@ -23,11 +22,18 @@ import {
 } from 'lucide-react';
 
 export default function AdminStatsPage() {
-  const { data: session } = useSession();
+  const [session, setSession] = useState<any>(null);
   const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    import('next-auth/react')
+      .then((mod) => mod.getSession())
+      .then((sess) => setSession(sess))
+      .catch(() => {});
+  }, []);
 
   const fetchStats = async () => {
     setRefreshing(true);

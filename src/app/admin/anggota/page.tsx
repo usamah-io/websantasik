@@ -147,7 +147,7 @@ export default function AdminAnggotaPage() {
 
       {/* Modal Form Create / Edit Member */}
       {showModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3 sm:p-4">
           <div className="bg-white border-4 border-black rounded-3xl p-4 sm:p-6 md:p-8 max-w-lg w-full space-y-4 shadow-[8px_8px_0px_0px_#000] max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b-2 border-slate-200 pb-3">
               <h2 className="text-lg sm:text-xl font-black text-slate-950 flex items-center gap-2">
@@ -234,11 +234,11 @@ export default function AdminAnggotaPage() {
                   <div className="relative">
                     <div className="w-20 h-20 rounded-full border-3 border-black overflow-hidden shadow-[3px_3px_0px_0px_#000] bg-white shrink-0">
                       <img
-                        src={avatarPreview || photoUrlInput || '/images/san-activity.jpg'}
+                        src={avatarPreview || photoUrlInput || '/images/san-activity.webp'}
                         alt="Preview Avatar"
                         className="w-full h-full object-cover"
                         onError={(e) => {
-                          e.currentTarget.src = '/images/san-activity.jpg';
+                          e.currentTarget.src = '/images/san-activity.webp';
                         }}
                       />
                     </div>

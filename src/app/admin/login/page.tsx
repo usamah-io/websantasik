@@ -1,60 +1,82 @@
 'use client';
 
-import { signIn, signOut, useSession } from 'next-auth/react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, Suspense } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
-import { RetroButton } from '@/components/ui/RetroButton';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { ArrowLeft, ShieldCheck, CheckCircle2 } from 'lucide-react';
 
-function AdminLoginForm() {
-  const { data: session, status } = useSession();
+export default function AdminLoginPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const rawCallback = searchParams.get('callbackUrl');
+  const [sessionUser, setSessionUser] = useState<{ name?: string | null; email?: string | null; role?: string } | null>(null);
+  const [isRedirecting, setIsRedirecting] = useState(false);
 
-  const targetCallback =
-    rawCallback &&
-    !rawCallback.includes('/login') &&
-    !rawCallback.includes('/admin/login') &&
-    rawCallback !== '/'
+  const getTargetCallback = () => {
+    if (typeof window === 'undefined') return '/admin';
+    const params = new URLSearchParams(window.location.search);
+    const rawCallback = params.get('callbackUrl');
+    return rawCallback &&
+      !rawCallback.includes('/login') &&
+      !rawCallback.includes('/admin/login') &&
+      rawCallback !== '/'
       ? rawCallback
       : '/admin';
+  };
 
+  // Lazy-load next-auth/react ONLY after initial paint so the Google button renders immediately
   useEffect(() => {
-    if (status === 'authenticated' && session?.user) {
-      const userRole = (session.user as any)?.role || 'user';
+    let mounted = true;
+    import('next-auth/react')
+      .then((mod) => mod.getSession())
+      .then((session) => {
+        if (!mounted || !session?.user) return;
+        const userRole = (session.user as any)?.role || 'user';
+        setSessionUser({
+          name: session.user.name,
+          email: session.user.email,
+          role: userRole,
+        });
+        const targetCallback = getTargetCallback();
+        if (userRole === 'super_admin' || userRole === 'admin') {
+          const dest = targetCallback.startsWith('/admin') ? targetCallback : '/admin';
+          router.replace(dest);
+        } else {
+          router.replace('/');
+        }
+      })
+      .catch(() => {});
 
-      // Role-Based Post-Login Routing
-      if (userRole === 'super_admin' || userRole === 'admin') {
-        const dest = targetCallback && targetCallback.startsWith('/admin') ? targetCallback : '/admin';
-        router.replace(dest);
-      } else {
-        router.replace('/');
-      }
-    }
-  }, [session, status, router, targetCallback]);
+    return () => {
+      mounted = false;
+    };
+  }, [router]);
 
-  const handleGoogleSignIn = () => {
-    signIn('google', { callbackUrl: targetCallback });
+  const handleGoogleSignIn = async () => {
+    setIsRedirecting(true);
+    const targetCallback = getTargetCallback();
+    const { signIn } = await import('next-auth/react');
+    await signIn('google', { callbackUrl: targetCallback });
   };
 
   return (
-    <div className="max-w-5xl mx-auto my-4 md:my-8 rounded-3xl border-4 border-black bg-white shadow-[10px_10px_0px_0px_#000] overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[580px]">
-      {/* Left Column: Focused Clean Auth Form (6 cols) */}
+    <div className="max-w-5xl mx-auto my-4 md:my-8 rounded-3xl border-2 border-black bg-white shadow-[4px_4px_0px_0px_#000] overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[540px]">
+      {/* Left Column: Instant Auth Form (6 cols) */}
       <div className="lg:col-span-6 p-8 md:p-12 flex flex-col justify-between space-y-8 bg-white">
         {/* Header Branding */}
         <div className="flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2.5 group">
-            <div className="w-10 h-10 rounded-2xl bg-white border-2 border-black flex items-center justify-center p-0.5 shrink-0 overflow-hidden shadow-[2px_2px_0px_0px_#000]">
-              <img
-                src="/logo.png"
+            <div className="w-10 h-10 rounded-2xl bg-white border-2 border-black flex items-center justify-center p-0.5 shrink-0 overflow-hidden">
+              <Image
+                src="/logo.webp"
                 alt="San Chapter Tasikmalaya Logo"
+                width={40}
+                height={40}
+                preload={true}
                 className="w-full h-full object-contain rounded-xl"
               />
             </div>
-            <span className="font-black text-sm text-slate-950 tracking-tight group-hover:text-amber-600 transition-colors">
+            <span className="font-black text-sm text-slate-950 tracking-tight group-hover:text-amber-600">
               SAN CHAPTER TASIKMALAYA
             </span>
           </Link>
@@ -74,28 +96,27 @@ function AdminLoginForm() {
             </p>
           </div>
 
-          {/* Active / Redirecting State */}
-          {status === 'authenticated' && session?.user && (
-            <div className="p-4 rounded-2xl bg-emerald-100 border-2 border-black space-y-1.5 text-slate-950 shadow-[3px_3px_0px_0px_#000]">
+          {sessionUser && (
+            <div className="p-4 rounded-2xl bg-emerald-100 border-2 border-black space-y-1.5 text-slate-950">
               <div className="flex items-center gap-2 font-black text-xs text-emerald-900">
                 <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
                 <span>BERHASIL MASUK</span>
               </div>
               <p className="text-xs font-bold text-slate-900 leading-relaxed">
-                Selamat datang, <strong className="font-black text-slate-950">{session.user.name || session.user.email}</strong>! Mengalihkan ke halaman...
+                Selamat datang, <strong className="font-black text-slate-950">{sessionUser.name || sessionUser.email}</strong>! Mengalihkan ke halaman...
               </p>
             </div>
           )}
 
-          {/* Google OAuth Button */}
+          {/* Google OAuth Button — Rendered Immediately Without Waiting */}
           <div className="pt-2">
-            <RetroButton
-              variant="accent"
-              size="lg"
-              className="w-full py-4 text-base font-black border-3 shadow-[5px_5px_0px_0px_#000]"
+            <button
+              type="button"
+              disabled={isRedirecting}
               onClick={handleGoogleSignIn}
+              className="w-full py-4 px-6 rounded-2xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-base font-black border-2 border-black shadow-[3px_3px_0px_0px_#000] inline-flex items-center justify-center cursor-pointer disabled:opacity-60"
             >
-              <svg className="w-5 h-5 mr-3" viewBox="0 0 24 24">
+              <svg className="w-5 h-5 mr-3 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                 <path
                   fill="currentColor"
                   d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -113,8 +134,8 @@ function AdminLoginForm() {
                   d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
                 />
               </svg>
-              Masuk dengan Google
-            </RetroButton>
+              <span>{isRedirecting ? 'Menghubungkan ke Google...' : 'Masuk dengan Google'}</span>
+            </button>
           </div>
         </div>
 
@@ -128,23 +149,24 @@ function AdminLoginForm() {
       </div>
 
       {/* Right Column: Clean Real Photo Background Panel (6 cols) */}
-      <div className="lg:col-span-6 border-t-4 lg:border-t-0 lg:border-l-4 border-black relative min-h-[380px] lg:min-h-full overflow-hidden bg-slate-900 flex flex-col justify-end p-8 md:p-10">
-        {/* Real Activity Image Background */}
-        <img
-          src="/images/_MG_2422.jpg"
+      <div className="lg:col-span-6 border-t-2 lg:border-t-0 lg:border-l-2 border-black relative min-h-[320px] lg:min-h-full overflow-hidden bg-slate-900 flex flex-col justify-end p-8 md:p-10">
+        <Image
+          src="/images/thumbs/_MG_2422.webp"
           alt="San Chapter Tasikmalaya Activity"
+          width={400}
+          height={300}
+          loading="lazy"
+          sizes="(max-width: 1024px) 100vw, 50vw"
           className="absolute inset-0 w-full h-full object-cover"
         />
 
-        {/* Subtle Dark Gradient Overlay for optimal contrast & warmth */}
         <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/40 to-transparent" />
 
-        {/* Clean Slogan Overlay */}
         <div className="relative z-10 space-y-3">
           <Badge variant="yellow" className="bg-amber-400 text-slate-950 font-black border-2">
             <ShieldCheck className="w-3.5 h-3.5 text-slate-950 inline" /> KEGIATAN & KEBERSAMAAN
           </Badge>
-          <h2 className="text-2xl md:text-3xl font-black text-white leading-tight drop-shadow-md">
+          <h2 className="text-2xl md:text-3xl font-black text-white leading-tight">
             Senyum Anak Nusantara Chapter Tasikmalaya
           </h2>
           <p className="text-xs md:text-sm font-semibold text-slate-200 leading-relaxed">
@@ -153,19 +175,5 @@ function AdminLoginForm() {
         </div>
       </div>
     </div>
-  );
-}
-
-export default function AdminLoginPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="max-w-md mx-auto py-20 text-center font-bold text-slate-800">
-          Memuat portal otentikasi...
-        </div>
-      }
-    >
-      <AdminLoginForm />
-    </Suspense>
   );
 }

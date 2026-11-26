@@ -94,7 +94,7 @@ export function ImageCropperModal({
   if (!isOpen || !imageSrc) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3 sm:p-4">
       <div className="bg-white border-4 border-black rounded-3xl w-full max-w-2xl shadow-[8px_8px_0px_0px_#000] overflow-hidden flex flex-col max-h-[94vh]">
         {/* Modal Header */}
         <div className="flex items-center justify-between p-4 sm:p-5 border-b-3 border-black bg-amber-300">

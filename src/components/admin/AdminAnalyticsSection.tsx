@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { motion } from 'framer-motion';
 import { Badge } from '@/components/ui/Badge';
 import { RetroCard } from '@/components/ui/RetroCard';
 import {

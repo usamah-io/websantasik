@@ -8,7 +8,7 @@ import { recordAuditLog } from '@/lib/audit';
 import { requireAdminSession } from '@/lib/auth';
 import { convertGoogleDriveUrl } from '@/lib/imageUtils';
 
-const FALLBACK_IMAGE_URL = '/images/san-activity.jpg';
+const FALLBACK_IMAGE_URL = '/images/san-activity.webp';
 const DUMMY_SLUGS = [
   'festival-seni-budaya-san-tasikmalaya-2026',
   'musyawarah-anggota-pemilihan-ketua-umum',

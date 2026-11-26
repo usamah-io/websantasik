@@ -96,7 +96,7 @@ export function GalleryClientManager({ initialPhotos }: GalleryClientManagerProp
           const newPhoto: GalleryPhoto = {
             id: res.id,
             title,
-            imageUrl: croppedPreview || imageUrlInput || '/images/foto1.jpg',
+            imageUrl: croppedPreview || imageUrlInput || '/images/foto1.webp',
             caption,
           };
 
@@ -266,7 +266,7 @@ export function GalleryClientManager({ initialPhotos }: GalleryClientManagerProp
                 <input
                   type="text"
                   name="imageUrl"
-                  placeholder="/images/foto1.jpg atau https://..."
+                  placeholder="/images/foto1.webp atau https://..."
                   required
                   className="w-full px-4 py-2.5 rounded-xl bg-white border-2 border-black font-bold text-slate-950 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
                 />

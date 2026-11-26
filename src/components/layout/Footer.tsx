@@ -1,13 +1,12 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { Heart, MapPin, Mail, Award } from 'lucide-react';
 import { InstagramIcon, YoutubeIcon } from '@/components/ui/SocialIcons';
-import { getSiteSettings } from '@/app/actions/settingsActions';
 
-export async function Footer() {
-  const settings = await getSiteSettings();
-  const instagramUrl = settings?.instagramUrl || 'https://www.instagram.com/san.tasikmalaya.2020/';
-  const youtubeUrl = settings?.youtubeUrl || 'https://www.youtube.com/@sanchaptertasikmalaya3661';
-  const email = settings?.email || 'san.tasikmalaya.2020@gmail.com';
+export function Footer() {
+  const instagramUrl = 'https://www.instagram.com/san.tasikmalaya.2020/';
+  const youtubeUrl = 'https://www.youtube.com/@sanchaptertasikmalaya3661';
+  const email = 'san.tasikmalaya.2020@gmail.com';
 
   return (
     <footer className="bg-slate-950 text-white border-t-4 border-black pt-12 pb-8 px-4 md:px-8 mt-20">
@@ -16,9 +15,12 @@ export async function Footer() {
         <div className="md:col-span-2 space-y-4">
           <div className="flex items-center gap-2.5">
             <div className="w-10 h-10 rounded-2xl bg-white border-2 border-white flex items-center justify-center p-0.5 shrink-0 overflow-hidden shadow-[2px_2px_0px_0px_#f59e0b]">
-              <img
-                src="/logo.png"
+              <Image
+                src="/logo.webp"
                 alt="San Chapter Tasikmalaya Logo"
+                width={40}
+                height={40}
+                loading="lazy"
                 className="w-full h-full object-contain rounded-xl"
               />
             </div>
@@ -34,7 +36,7 @@ export async function Footer() {
               <MapPin className="w-4 h-4 text-rose-400 shrink-0" /> Tasikmalaya, Jawa Barat
             </span>
             <span>•</span>
-            <a href={`mailto:${email}`} className="flex items-center gap-1 text-slate-200 hover:text-amber-400 transition-colors">
+            <a href={`mailto:${email}`} className="flex items-center gap-1 text-slate-200 hover:text-amber-400">
               <Mail className="w-4 h-4 text-cyan-400 shrink-0" /> {email}
             </a>
           </div>
@@ -47,17 +49,17 @@ export async function Footer() {
           </h4>
           <ul className="space-y-2 text-sm font-bold text-slate-300">
             <li>
-              <Link href="/" className="hover:text-amber-400 transition-colors">
+              <Link href="/" className="hover:text-amber-400">
                 Beranda Utama
               </Link>
             </li>
             <li>
-              <Link href="/berita" className="hover:text-amber-400 transition-colors">
+              <Link href="/berita" className="hover:text-amber-400">
                 Berita & Warta
               </Link>
             </li>
             <li>
-              <Link href="/anggota" className="hover:text-amber-400 transition-colors">
+              <Link href="/anggota" className="hover:text-amber-400">
                 Direktori Pengurus
               </Link>
             </li>
@@ -74,7 +76,7 @@ export async function Footer() {
               href={instagramUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center justify-center sm:justify-start gap-3 px-4 py-3 rounded-xl bg-gradient-to-r from-rose-500 via-pink-500 to-rose-600 hover:from-rose-600 hover:to-pink-700 text-white border-2 border-black shadow-[3px_3px_0px_0px_#f43f5e] font-black text-xs sm:text-sm active:translate-x-0.5 active:translate-y-0.5 transition-all"
+              className="inline-flex items-center justify-center sm:justify-start gap-3 px-4 py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white border-2 border-black font-black text-xs sm:text-sm"
             >
               <InstagramIcon className="w-5 h-5 text-white shrink-0" />
               <span>Follow Instagram Kami</span>
@@ -83,7 +85,7 @@ export async function Footer() {
               href={youtubeUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center justify-center sm:justify-start gap-3 px-4 py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white border-2 border-black shadow-[3px_3px_0px_0px_#ef4444] font-black text-xs sm:text-sm active:translate-x-0.5 active:translate-y-0.5 transition-all"
+              className="inline-flex items-center justify-center sm:justify-start gap-3 px-4 py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white border-2 border-black font-black text-xs sm:text-sm"
             >
               <YoutubeIcon className="w-5 h-5 text-white shrink-0" />
               <span>Subscribe YouTube Kami</span>
