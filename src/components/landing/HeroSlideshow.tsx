@@ -13,7 +13,6 @@ import {
   FolderOpen,
   ArrowLeft,
   ChevronLeft,
-  Download,
 } from 'lucide-react';
 import { getThumbnailUrl } from '@/lib/imageUtils';
 import { buildBookSpreads, findSpreadIndexForPhoto } from '@/lib/bookSpreads';
@@ -40,22 +39,18 @@ export interface GalleryPhoto {
 
 interface HeroSlideshowProps {
   photos?: GalleryPhoto[];
-  albumSlug?: string;
   albumTitle?: string;
   albumLogo?: string;
   showBackButton?: boolean;
   landscapeOnly?: boolean;
-  portraitDownloadCount?: number;
 }
 
 export function HeroSlideshow({
   photos = [],
-  albumSlug,
   albumTitle = 'SAN Chapter Tasikmalaya',
   albumLogo,
   showBackButton = true,
   landscapeOnly = false,
-  portraitDownloadCount = 0,
 }: HeroSlideshowProps) {
   const router = useRouter();
   const shouldReduceMotion = useReducedMotion();
@@ -513,16 +508,6 @@ export function HeroSlideshow({
                   />
                 </div>
               </div>
-
-              {portraitDownloadCount > 0 && albumSlug && (
-                <Link
-                  href={`/unduh?album=${albumSlug}&bagian=potret`}
-                  className="mt-1 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full glass-pill text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                >
-                  <Download className="w-3 h-3 text-[var(--accent-text)] shrink-0" />
-                  <span>{portraitDownloadCount} Foto Potret di Unduh</span>
-                </Link>
-              )}
             </div>
           </div>
 
@@ -530,7 +515,7 @@ export function HeroSlideshow({
         </div>
       ) : (
         <div className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-4 pb-12 space-y-7">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center justify-between">
             <button
               type="button"
               onClick={gridHistory.closeWithHistory}
@@ -539,16 +524,6 @@ export function HeroSlideshow({
               <ArrowLeft className="w-4 h-4 text-[var(--accent-text)]" />
               <span>Tampilan Buku</span>
             </button>
-
-            {portraitDownloadCount > 0 && albumSlug && (
-              <Link
-                href={`/unduh?album=${albumSlug}&bagian=potret`}
-                className="min-h-[44px] px-4 rounded-full glass-pill inline-flex items-center gap-2 text-xs font-medium text-[var(--text-primary)]"
-              >
-                <Download className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
-                <span>Foto Potret ({portraitDownloadCount})</span>
-              </Link>
-            )}
           </div>
 
           {groupedItems.map(([kegiatanName, groupPhotos]) => (

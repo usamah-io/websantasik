@@ -46,9 +46,6 @@ export default async function AlbumDetailPage({
   const filteredPhotos = album.bookOrientationFilter
     ? album.photos.filter((p) => p.orientation === album.bookOrientationFilter)
     : album.photos;
-  const portraitDownloadCount = landscapeOnly
-    ? album.photos.filter((p) => p.orientation === 'portrait').length
-    : 0;
 
   const photos: GalleryPhoto[] = filteredPhotos.map((p) => ({
     id: p.id,
@@ -68,12 +65,10 @@ export default async function AlbumDetailPage({
   return (
     <HeroSlideshow
       photos={photos}
-      albumSlug={album.slug}
       albumTitle={album.judul}
       albumLogo={album.logo}
       showBackButton={true}
       landscapeOnly={landscapeOnly}
-      portraitDownloadCount={portraitDownloadCount}
     />
   );
 }
