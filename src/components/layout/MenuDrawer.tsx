@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef, useLayoutEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   FolderOpen,
   BookOpen,
@@ -56,7 +57,7 @@ const SHOW_LEGACY_MENU_ITEMS = false;
 
 const POPOVER_DESIRED_WIDTH = 280;
 const VIEWPORT_MARGIN = 12;
-const CLOSE_DURATION_MS = 120;
+const EASE_SMOOTH = [0.22, 1, 0.36, 1] as const;
 
 const THEME_OPTIONS: Array<{
   id: ThemeMode;
@@ -89,7 +90,7 @@ function findVisibleMenuButton(anchorEl?: HTMLElement | null): HTMLElement | nul
 
 function computePopoverCoords(anchorEl?: HTMLElement | null): PopoverCoords {
   if (typeof window === 'undefined') {
-    return { top: 64, left: 12, width: POPOVER_DESIRED_WIDTH, maxHeight: 520, originX: 250 };
+    return { top: 64, left: 12, width: POPOVER_DESIRED_WIDTH, maxHeight: 520, originX: 256 };
   }
 
   const vw = window.innerWidth;
@@ -129,10 +130,9 @@ export function MenuDrawer({
   const pathname = usePathname();
   const router = useRouter();
   const { theme, setTheme } = useTheme();
+  const prefersReducedMotion = useReducedMotion();
   const [aboutOpen, setAboutOpen] = useState(false);
   const [session, setSession] = useState<any>(cachedMenuSession ?? null);
-  const [mounted, setMounted] = useState(isOpen);
-  const [visible, setVisible] = useState(false);
   const [coords, setCoords] = useState<PopoverCoords>(() => computePopoverCoords(anchorEl));
 
   const panelRef = useRef<HTMLDivElement>(null);
@@ -144,47 +144,10 @@ export function MenuDrawer({
     onClose
   );
 
-  // Manage smooth open (160ms) / close (120ms) mount lifecycle, honoring prefers-reduced-motion
-  useEffect(() => {
-    if (isOpen) {
-      lastAnchorRef.current = findVisibleMenuButton(anchorEl);
-      setCoords(computePopoverCoords(anchorEl));
-      setMounted(true);
-
-      const reduceMotion =
-        typeof window !== 'undefined' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (reduceMotion) {
-        setVisible(true);
-        return;
-      }
-
-      let raf2 = 0;
-      const raf1 = requestAnimationFrame(() => {
-        raf2 = requestAnimationFrame(() => {
-          setVisible(true);
-        });
-      });
-      return () => {
-        cancelAnimationFrame(raf1);
-        if (raf2) cancelAnimationFrame(raf2);
-      };
-    }
-
-    setVisible(false);
-    const reduceMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const timer = setTimeout(
-      () => setMounted(false),
-      reduceMotion ? 0 : CLOSE_DURATION_MS
-    );
-    return () => clearTimeout(timer);
-  }, [isOpen, anchorEl]);
-
-  // Keep popover anchored directly under trigger button on resize/orientation change/scroll
+  // Sync popover anchor coordinates right before paint when opening and on resize/scroll
   useLayoutEffect(() => {
-    if (!mounted) return;
+    if (!isOpen) return;
+    lastAnchorRef.current = findVisibleMenuButton(anchorEl);
     const sync = () => setCoords(computePopoverCoords(anchorEl));
     sync();
     window.addEventListener('resize', sync);
@@ -193,16 +156,16 @@ export function MenuDrawer({
       window.removeEventListener('resize', sync);
       window.removeEventListener('scroll', sync);
     };
-  }, [mounted, anchorEl]);
+  }, [isOpen, anchorEl]);
 
   // Focus panel cleanly on open so keyboard Arrow/Tab navigation starts immediately
   useEffect(() => {
-    if (!isOpen || !mounted) return;
+    if (!isOpen) return;
     const id = requestAnimationFrame(() => {
       panelRef.current?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(id);
-  }, [isOpen, mounted]);
+  }, [isOpen]);
 
   // Prefetch main menu destinations immediately; defer /api/auth/session check so cold auth never blocks route clicks
   useEffect(() => {
@@ -354,6 +317,23 @@ export function MenuDrawer({
     signOut({ callbackUrl: '/' });
   };
 
+  // Subtle sequential stagger (25ms step, capped so total duration never exceeds 250ms; instant if reduced motion)
+  const itemMotionProps = (index: number) => {
+    if (prefersReducedMotion) {
+      return {
+        initial: { opacity: 1, y: 0 },
+        animate: { opacity: 1, y: 0 },
+        transition: { duration: 0 },
+      };
+    }
+    const delay = Math.min(index * 0.025, 0.125);
+    return {
+      initial: { opacity: 0, y: 4 },
+      animate: { opacity: 1, y: 0 },
+      transition: { duration: 0.125, delay, ease: EASE_SMOOTH },
+    };
+  };
+
   const userRole = (session?.user as any)?.role || 'user';
   const isAdmin = userRole === 'super_admin' || userRole === 'admin';
   const isHome = pathname === '/';
@@ -367,322 +347,349 @@ export function MenuDrawer({
   const userImage = session?.user?.image as string | undefined;
   const userInitial = String(userName).trim().charAt(0).toUpperCase() || 'U';
 
+  let itemIdx = 0;
+
   return (
     <>
-      {mounted && (
-        <div
-          className="fixed inset-0 z-50 bg-transparent"
-          onClick={closeWithHistory}
-          aria-hidden={!isOpen}
-        >
-          {/* Floating Monochrome Popover anchored directly below the menu trigger button */}
+      <AnimatePresence>
+        {isOpen && (
           <div
-            ref={panelRef}
-            role="menu"
-            tabIndex={-1}
-            aria-label="Menu navigasi utama"
-            data-state={visible ? 'open' : 'closed'}
-            className="menu-popover-surface menu-popover-panel fixed overflow-y-auto focus:outline-none select-none"
-            style={{
-              top: `${coords.top}px`,
-              left: `${coords.left}px`,
-              width: `${coords.width}px`,
-              maxWidth: 'calc(100vw - 24px)',
-              maxHeight: `${coords.maxHeight}px`,
-              transformOrigin: `${coords.originX}px 0px`,
-            }}
-            onClick={(e) => e.stopPropagation()}
+            key="menu-popover-backdrop"
+            className="fixed inset-0 z-50 bg-transparent"
+            onClick={closeWithHistory}
           >
-            {/* Group 1: Main Navigation */}
-            <div className="space-y-0.5">
-              <button
-                type="button"
-                role="menuitem"
-                data-menu-item="true"
-                data-active={isHome ? 'true' : undefined}
-                aria-current={isHome ? 'page' : undefined}
-                onClick={() => navigateFromMenu('/')}
-                className="menu-popover-item w-full flex items-center gap-3 text-[14px] font-medium text-left cursor-pointer"
-              >
-                <FolderOpen
-                  className="w-[17px] h-[17px] shrink-0"
-                  strokeWidth={1.75}
-                  style={{ color: 'var(--popover-icon)' }}
-                />
-                <span className="truncate">Semua Album</span>
-              </button>
-
-              {isAlbumPage && onSelectViewMode && (
-                <button
+            {/* Floating Monochrome Popover anchored directly below the menu trigger button */}
+            <motion.div
+              ref={panelRef}
+              role="menu"
+              tabIndex={-1}
+              aria-label="Menu navigasi utama"
+              initial={prefersReducedMotion ? { opacity: 1, scale: 1, y: 0 } : { opacity: 0, scale: 0.96, y: -6 }}
+              animate={{
+                opacity: 1,
+                scale: 1,
+                y: 0,
+                transition: prefersReducedMotion ? { duration: 0 } : { duration: 0.18, ease: EASE_SMOOTH },
+              }}
+              exit={
+                prefersReducedMotion
+                  ? { opacity: 0, transition: { duration: 0 } }
+                  : { opacity: 0, scale: 0.96, y: -6, transition: { duration: 0.12, ease: 'easeOut' } }
+              }
+              className="menu-popover-surface fixed overflow-y-auto focus:outline-none select-none"
+              style={{
+                top: `${coords.top}px`,
+                left: `${coords.left}px`,
+                width: `${coords.width}px`,
+                maxWidth: 'calc(100vw - 24px)',
+                maxHeight: `${coords.maxHeight}px`,
+                transformOrigin: `${coords.originX}px 0px`,
+                willChange: 'transform, opacity',
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Group 1: Main Navigation */}
+              <div className="space-y-0.5">
+                <motion.button
+                  {...itemMotionProps(itemIdx++)}
                   type="button"
                   role="menuitem"
                   data-menu-item="true"
-                  data-active={viewMode === 'grid' ? 'true' : undefined}
-                  onClick={handleToggleViewMode}
+                  data-active={isHome ? 'true' : undefined}
+                  aria-current={isHome ? 'page' : undefined}
+                  onClick={() => navigateFromMenu('/')}
                   className="menu-popover-item w-full flex items-center gap-3 text-[14px] font-medium text-left cursor-pointer"
                 >
-                  {viewMode === 'grid' ? (
-                    <>
-                      <BookOpen
-                        className="w-[17px] h-[17px] shrink-0"
-                        strokeWidth={1.75}
-                        style={{ color: 'var(--popover-icon)' }}
-                      />
-                      <span className="truncate">Tampilan Buku</span>
-                    </>
-                  ) : (
-                    <>
-                      <LayoutGrid
-                        className="w-[17px] h-[17px] shrink-0"
-                        strokeWidth={1.75}
-                        style={{ color: 'var(--popover-icon)' }}
-                      />
-                      <span className="truncate">Lihat Semua Foto</span>
-                    </>
-                  )}
-                </button>
-              )}
-
-              <button
-                type="button"
-                role="menuitem"
-                data-menu-item="true"
-                data-active={isDownloadPage ? 'true' : undefined}
-                aria-current={isDownloadPage ? 'page' : undefined}
-                onClick={() => navigateFromMenu('/unduh')}
-                className="menu-popover-item w-full flex items-center gap-3 text-[14px] font-medium text-left cursor-pointer"
-              >
-                <Download
-                  className="w-[17px] h-[17px] shrink-0"
-                  strokeWidth={1.75}
-                  style={{ color: 'var(--popover-icon)' }}
-                />
-                <span className="truncate">Unduh Foto</span>
-              </button>
-
-              <button
-                type="button"
-                role="menuitem"
-                data-menu-item="true"
-                data-active={isCertificatePage ? 'true' : undefined}
-                aria-current={isCertificatePage ? 'page' : undefined}
-                onClick={() => navigateFromMenu('/sertifikat')}
-                className="menu-popover-item w-full flex items-center gap-3 text-[14px] font-medium text-left cursor-pointer"
-              >
-                <Award
-                  className="w-[17px] h-[17px] shrink-0"
-                  strokeWidth={1.75}
-                  style={{ color: 'var(--popover-icon)' }}
-                />
-                <span className="truncate">Sertifikat</span>
-              </button>
-
-              <button
-                type="button"
-                role="menuitem"
-                data-menu-item="true"
-                data-active={isNewsPage ? 'true' : undefined}
-                aria-current={isNewsPage ? 'page' : undefined}
-                onClick={() => navigateFromMenu('/berita')}
-                className="menu-popover-item w-full flex items-center gap-3 text-[14px] font-medium text-left cursor-pointer"
-              >
-                <FileText
-                  className="w-[17px] h-[17px] shrink-0"
-                  strokeWidth={1.75}
-                  style={{ color: 'var(--popover-icon)' }}
-                />
-                <span className="truncate">Berita</span>
-              </button>
-
-              {isAdmin && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  data-menu-item="true"
-                  data-active={isAdminPage ? 'true' : undefined}
-                  aria-current={isAdminPage ? 'page' : undefined}
-                  onClick={() => navigateFromMenu('/admin')}
-                  className="menu-popover-item w-full flex items-center gap-3 text-[14px] font-medium text-left cursor-pointer"
-                >
-                  <LayoutDashboard
+                  <FolderOpen
                     className="w-[17px] h-[17px] shrink-0"
                     strokeWidth={1.75}
                     style={{ color: 'var(--popover-icon)' }}
                   />
-                  <span className="truncate">Dashboard Admin</span>
-                </button>
-              )}
+                  <span className="truncate">Semua Album</span>
+                </motion.button>
 
-              {SHOW_LEGACY_MENU_ITEMS && (
-                <>
-                  <button
+                {isAlbumPage && onSelectViewMode && (
+                  <motion.button
+                    {...itemMotionProps(itemIdx++)}
                     type="button"
                     role="menuitem"
                     data-menu-item="true"
-                    onClick={() => navigateFromMenu('/anggota')}
+                    data-active={viewMode === 'grid' ? 'true' : undefined}
+                    onClick={handleToggleViewMode}
                     className="menu-popover-item w-full flex items-center gap-3 text-[14px] font-medium text-left cursor-pointer"
                   >
-                    <Users
-                      className="w-[17px] h-[17px] shrink-0"
-                      strokeWidth={1.75}
-                      style={{ color: 'var(--popover-icon)' }}
-                    />
-                    <span className="truncate">Anggota</span>
-                  </button>
+                    {viewMode === 'grid' ? (
+                      <>
+                        <BookOpen
+                          className="w-[17px] h-[17px] shrink-0"
+                          strokeWidth={1.75}
+                          style={{ color: 'var(--popover-icon)' }}
+                        />
+                        <span className="truncate">Tampilan Buku</span>
+                      </>
+                    ) : (
+                      <>
+                        <LayoutGrid
+                          className="w-[17px] h-[17px] shrink-0"
+                          strokeWidth={1.75}
+                          style={{ color: 'var(--popover-icon)' }}
+                        />
+                        <span className="truncate">Lihat Semua Foto</span>
+                      </>
+                    )}
+                  </motion.button>
+                )}
 
-                  <button
-                    type="button"
-                    role="menuitem"
-                    data-menu-item="true"
-                    onClick={() => {
-                      closeWithHistory();
-                      setAboutOpen(true);
-                    }}
-                    className="menu-popover-item w-full flex items-center gap-3 text-[14px] font-medium text-left cursor-pointer"
-                  >
-                    <Info
-                      className="w-[17px] h-[17px] shrink-0"
-                      strokeWidth={1.75}
-                      style={{ color: 'var(--popover-icon)' }}
-                    />
-                    <span className="truncate">Tentang Kami</span>
-                  </button>
-                </>
-              )}
-            </div>
-
-            <div className="menu-popover-divider" role="separator" />
-
-            {/* Group 2: Compact Monochrome Theme Segmented Control */}
-            <div className="px-0.5 py-1">
-              <div
-                role="radiogroup"
-                aria-label="Tema tampilan"
-                className="grid grid-cols-[1.26fr_0.87fr_0.87fr] gap-0.5 p-1 rounded-[14px]"
-                style={{ backgroundColor: 'var(--popover-seg-bg)' }}
-              >
-                {THEME_OPTIONS.map(({ id, label, Icon }) => {
-                  const active = theme === id;
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      onClick={() => setTheme(id)}
-                      className="h-[34px] px-1.5 rounded-[10px] flex items-center justify-center gap-1 text-[11.5px] font-medium whitespace-nowrap cursor-pointer transition-colors"
-                      style={{
-                        backgroundColor: active ? 'var(--popover-seg-active)' : 'transparent',
-                        color: active ? 'var(--popover-text)' : 'var(--popover-text-muted)',
-                      }}
-                    >
-                      <Icon className="w-[13px] h-[13px] shrink-0" strokeWidth={1.85} />
-                      <span>{label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="menu-popover-divider" role="separator" />
-
-            {/* Group 3: Monochrome Social Links (ordinary menu items, no brand color, no thick boxes) */}
-            <div className="space-y-0.5">
-              <a
-                href={OFFICIAL_IG}
-                target="_blank"
-                rel="noreferrer"
-                role="menuitem"
-                data-menu-item="true"
-                aria-label="Instagram SAN Chapter Tasikmalaya"
-                onClick={closeWithHistory}
-                className="menu-popover-item w-full flex items-center gap-3 text-[14px] font-medium"
-              >
-                <InstagramIcon className="w-[17px] h-[17px] shrink-0 opacity-80" />
-                <span className="truncate">Instagram</span>
-              </a>
-
-              <a
-                href={OFFICIAL_YT}
-                target="_blank"
-                rel="noreferrer"
-                role="menuitem"
-                data-menu-item="true"
-                aria-label="YouTube SAN Chapter Tasikmalaya"
-                onClick={closeWithHistory}
-                className="menu-popover-item w-full flex items-center gap-3 text-[14px] font-medium"
-              >
-                <YoutubeOutlineIcon className="w-[17px] h-[17px] shrink-0 opacity-80" />
-                <span className="truncate">YouTube</span>
-              </a>
-            </div>
-
-            <div className="menu-popover-divider" role="separator" />
-
-            {/* Group 4: Auth (plain item at bottom; avatar + soft-red Keluar after login) */}
-            {session ? (
-              <div>
-                <div className="px-3 py-2 flex items-center gap-2.5 min-w-0">
-                  {userImage ? (
-                    <img
-                      src={userImage}
-                      alt={userName}
-                      width={26}
-                      height={26}
-                      className="w-[26px] h-[26px] rounded-full object-cover shrink-0"
-                    />
-                  ) : (
-                    <span
-                      aria-hidden="true"
-                      className="w-[26px] h-[26px] rounded-full flex items-center justify-center text-[11px] font-semibold shrink-0"
-                      style={{
-                        backgroundColor: 'var(--popover-seg-active)',
-                        color: 'var(--popover-text)',
-                      }}
-                    >
-                      {userInitial}
-                    </span>
-                  )}
-                  <span
-                    className="text-[13px] font-medium truncate"
-                    style={{ color: 'var(--popover-text-muted)' }}
-                  >
-                    {userName}
-                  </span>
-                </div>
-
-                <div className="menu-popover-divider" role="separator" />
-
-                <button
+                <motion.button
+                  {...itemMotionProps(itemIdx++)}
                   type="button"
                   role="menuitem"
                   data-menu-item="true"
-                  onClick={handleSignOut}
-                  className="menu-popover-item menu-popover-danger w-full flex items-center gap-3 text-[14px] font-medium text-left cursor-pointer"
+                  data-active={isDownloadPage ? 'true' : undefined}
+                  aria-current={isDownloadPage ? 'page' : undefined}
+                  onClick={() => navigateFromMenu('/unduh')}
+                  className="menu-popover-item w-full flex items-center gap-3 text-[14px] font-medium text-left cursor-pointer"
                 >
-                  <LogOut className="w-[17px] h-[17px] shrink-0" strokeWidth={1.75} />
-                  <span>Keluar</span>
-                </button>
+                  <Download
+                    className="w-[17px] h-[17px] shrink-0"
+                    strokeWidth={1.75}
+                    style={{ color: 'var(--popover-icon)' }}
+                  />
+                  <span className="truncate">Unduh Foto</span>
+                </motion.button>
+
+                <motion.button
+                  {...itemMotionProps(itemIdx++)}
+                  type="button"
+                  role="menuitem"
+                  data-menu-item="true"
+                  data-active={isCertificatePage ? 'true' : undefined}
+                  aria-current={isCertificatePage ? 'page' : undefined}
+                  onClick={() => navigateFromMenu('/sertifikat')}
+                  className="menu-popover-item w-full flex items-center gap-3 text-[14px] font-medium text-left cursor-pointer"
+                >
+                  <Award
+                    className="w-[17px] h-[17px] shrink-0"
+                    strokeWidth={1.75}
+                    style={{ color: 'var(--popover-icon)' }}
+                  />
+                  <span className="truncate">Sertifikat</span>
+                </motion.button>
+
+                <motion.button
+                  {...itemMotionProps(itemIdx++)}
+                  type="button"
+                  role="menuitem"
+                  data-menu-item="true"
+                  data-active={isNewsPage ? 'true' : undefined}
+                  aria-current={isNewsPage ? 'page' : undefined}
+                  onClick={() => navigateFromMenu('/berita')}
+                  className="menu-popover-item w-full flex items-center gap-3 text-[14px] font-medium text-left cursor-pointer"
+                >
+                  <FileText
+                    className="w-[17px] h-[17px] shrink-0"
+                    strokeWidth={1.75}
+                    style={{ color: 'var(--popover-icon)' }}
+                  />
+                  <span className="truncate">Berita</span>
+                </motion.button>
+
+                {isAdmin && (
+                  <motion.button
+                    {...itemMotionProps(itemIdx++)}
+                    type="button"
+                    role="menuitem"
+                    data-menu-item="true"
+                    data-active={isAdminPage ? 'true' : undefined}
+                    aria-current={isAdminPage ? 'page' : undefined}
+                    onClick={() => navigateFromMenu('/admin')}
+                    className="menu-popover-item w-full flex items-center gap-3 text-[14px] font-medium text-left cursor-pointer"
+                  >
+                    <LayoutDashboard
+                      className="w-[17px] h-[17px] shrink-0"
+                      strokeWidth={1.75}
+                      style={{ color: 'var(--popover-icon)' }}
+                    />
+                    <span className="truncate">Dashboard Admin</span>
+                  </motion.button>
+                )}
+
+                {SHOW_LEGACY_MENU_ITEMS && (
+                  <>
+                    <motion.button
+                      {...itemMotionProps(itemIdx++)}
+                      type="button"
+                      role="menuitem"
+                      data-menu-item="true"
+                      onClick={() => navigateFromMenu('/anggota')}
+                      className="menu-popover-item w-full flex items-center gap-3 text-[14px] font-medium text-left cursor-pointer"
+                    >
+                      <Users
+                        className="w-[17px] h-[17px] shrink-0"
+                        strokeWidth={1.75}
+                        style={{ color: 'var(--popover-icon)' }}
+                      />
+                      <span className="truncate">Anggota</span>
+                    </motion.button>
+
+                    <motion.button
+                      {...itemMotionProps(itemIdx++)}
+                      type="button"
+                      role="menuitem"
+                      data-menu-item="true"
+                      onClick={() => {
+                        closeWithHistory();
+                        setAboutOpen(true);
+                      }}
+                      className="menu-popover-item w-full flex items-center gap-3 text-[14px] font-medium text-left cursor-pointer"
+                    >
+                      <Info
+                        className="w-[17px] h-[17px] shrink-0"
+                        strokeWidth={1.75}
+                        style={{ color: 'var(--popover-icon)' }}
+                      />
+                      <span className="truncate">Tentang Kami</span>
+                    </motion.button>
+                  </>
+                )}
               </div>
-            ) : (
-              <button
-                type="button"
-                role="menuitem"
-                data-menu-item="true"
-                onClick={() => navigateFromMenu('/login')}
-                className="menu-popover-item w-full flex items-center gap-3 text-[14px] font-medium text-left cursor-pointer"
-              >
-                <LogIn
-                  className="w-[17px] h-[17px] shrink-0"
-                  strokeWidth={1.75}
-                  style={{ color: 'var(--popover-icon)' }}
-                />
-                <span>Masuk</span>
-              </button>
-            )}
+
+              <div className="menu-popover-divider" role="separator" />
+
+              {/* Group 2: Compact Monochrome Theme Segmented Control */}
+              <motion.div {...itemMotionProps(itemIdx++)} className="px-0.5 py-1">
+                <div
+                  role="radiogroup"
+                  aria-label="Tema tampilan"
+                  className="grid grid-cols-[1.26fr_0.87fr_0.87fr] gap-0.5 p-1 rounded-[14px]"
+                  style={{ backgroundColor: 'var(--popover-seg-bg)' }}
+                >
+                  {THEME_OPTIONS.map(({ id, label, Icon }) => {
+                    const active = theme === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => setTheme(id)}
+                        className="h-[34px] px-1.5 rounded-[10px] flex items-center justify-center gap-1 text-[11.5px] font-medium whitespace-nowrap cursor-pointer transition-colors"
+                        style={{
+                          backgroundColor: active ? 'var(--popover-seg-active)' : 'transparent',
+                          color: active ? 'var(--popover-text)' : 'var(--popover-text-muted)',
+                        }}
+                      >
+                        <Icon className="w-[13px] h-[13px] shrink-0" strokeWidth={1.85} />
+                        <span>{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </motion.div>
+
+              <div className="menu-popover-divider" role="separator" />
+
+              {/* Group 3: Monochrome Social Links (ordinary menu items, no brand color, no thick boxes) */}
+              <div className="space-y-0.5">
+                <motion.a
+                  {...itemMotionProps(itemIdx++)}
+                  href={OFFICIAL_IG}
+                  target="_blank"
+                  rel="noreferrer"
+                  role="menuitem"
+                  data-menu-item="true"
+                  aria-label="Instagram SAN Chapter Tasikmalaya"
+                  onClick={closeWithHistory}
+                  className="menu-popover-item w-full flex items-center gap-3 text-[14px] font-medium"
+                >
+                  <InstagramIcon className="w-[17px] h-[17px] shrink-0 opacity-80" />
+                  <span className="truncate">Instagram</span>
+                </motion.a>
+
+                <motion.a
+                  {...itemMotionProps(itemIdx++)}
+                  href={OFFICIAL_YT}
+                  target="_blank"
+                  rel="noreferrer"
+                  role="menuitem"
+                  data-menu-item="true"
+                  aria-label="YouTube SAN Chapter Tasikmalaya"
+                  onClick={closeWithHistory}
+                  className="menu-popover-item w-full flex items-center gap-3 text-[14px] font-medium"
+                >
+                  <YoutubeOutlineIcon className="w-[17px] h-[17px] shrink-0 opacity-80" />
+                  <span className="truncate">YouTube</span>
+                </motion.a>
+              </div>
+
+              <div className="menu-popover-divider" role="separator" />
+
+              {/* Group 4: Auth (plain item at bottom; avatar + soft-red Keluar after login) */}
+              {session ? (
+                <motion.div {...itemMotionProps(itemIdx++)}>
+                  <div className="px-3 py-2 flex items-center gap-2.5 min-w-0">
+                    {userImage ? (
+                      <img
+                        src={userImage}
+                        alt={userName}
+                        width={26}
+                        height={26}
+                        className="w-[26px] h-[26px] rounded-full object-cover shrink-0"
+                      />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="w-[26px] h-[26px] rounded-full flex items-center justify-center text-[11px] font-semibold shrink-0"
+                        style={{
+                          backgroundColor: 'var(--popover-seg-active)',
+                          color: 'var(--popover-text)',
+                        }}
+                      >
+                        {userInitial}
+                      </span>
+                    )}
+                    <span
+                      className="text-[13px] font-medium truncate"
+                      style={{ color: 'var(--popover-text-muted)' }}
+                    >
+                      {userName}
+                    </span>
+                  </div>
+
+                  <div className="menu-popover-divider" role="separator" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-menu-item="true"
+                    onClick={handleSignOut}
+                    className="menu-popover-item menu-popover-danger w-full flex items-center gap-3 text-[14px] font-medium text-left cursor-pointer"
+                  >
+                    <LogOut className="w-[17px] h-[17px] shrink-0" strokeWidth={1.75} />
+                    <span>Keluar</span>
+                  </button>
+                </motion.div>
+              ) : (
+                <motion.button
+                  {...itemMotionProps(itemIdx++)}
+                  type="button"
+                  role="menuitem"
+                  data-menu-item="true"
+                  onClick={() => navigateFromMenu('/login')}
+                  className="menu-popover-item w-full flex items-center gap-3 text-[14px] font-medium text-left cursor-pointer"
+                >
+                  <LogIn
+                    className="w-[17px] h-[17px] shrink-0"
+                    strokeWidth={1.75}
+                    style={{ color: 'var(--popover-icon)' }}
+                  />
+                  <span>Masuk</span>
+                </motion.button>
+              )}
+            </motion.div>
           </div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
 
       {/* Preserved Tentang Kami Modal (activated when SHOW_LEGACY_MENU_ITEMS is re-enabled) */}
       {aboutOpen && (
