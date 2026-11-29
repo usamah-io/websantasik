@@ -231,10 +231,29 @@ body {
   overflow-x: hidden;
 }
 
-/* Guarantee WallpaperBackdrop is hidden immediately at CSS layer in Dark & Light modes (zero flash, zero bleed) */
-[data-theme="dark"] .wallpaper-backdrop,
-[data-theme="light"] .wallpaper-backdrop {
+/* Guarantee WallpaperBackdrop is hidden immediately at CSS layer on initial Dark/Light load (zero flash), while allowing 300ms crossfade during active theme switches */
+html:not([data-theme-transition="true"])[data-theme="dark"] .wallpaper-backdrop,
+html:not([data-theme-transition="true"])[data-theme="light"] .wallpaper-backdrop {
   display: none !important;
+}
+
+/* Smooth 250ms color transition ONLY during user-triggered theme switches (never on initial page load) */
+html[data-theme-transition="true"] header,
+html[data-theme-transition="true"] footer,
+html[data-theme-transition="true"] header h1,
+html[data-theme-transition="true"] header p,
+html[data-theme-transition="true"] footer p,
+html[data-theme-transition="true"] .glass-panel,
+html[data-theme-transition="true"] .glass-circle-btn,
+html[data-theme-transition="true"] .glass-pill,
+html[data-theme-transition="true"] .folder-front-glass,
+html[data-theme-transition="true"] .folder-front-glass h2,
+html[data-theme-transition="true"] .folder-front-glass p,
+html[data-theme-transition="true"] .folder-back-path,
+html[data-theme-transition="true"] .menu-popover-surface,
+html[data-theme-transition="true"] .menu-popover-item,
+html[data-theme-transition="true"] .menu-popover-divider {
+  transition: color 250ms ease-out, background-color 250ms ease-out, border-color 250ms ease-out, fill 250ms ease-out, stroke 250ms ease-out;
 }
 
 /* Theme-aware Glass Surface (panels, search pill, cards) */

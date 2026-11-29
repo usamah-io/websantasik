@@ -57,6 +57,7 @@ export function AlbumFolderCard({ album, priority = false }: AlbumFolderCardProp
         >
           <path
             d="M22 1 H116 C128 1 135 6 142 15 L146 20 C150 24 155 26 162 26 H318 C329.6 26 339 35.4 339 47 V256 C339 267.6 329.6 277 318 277 H22 C10.4 277 1 267.6 1 256 V22 C1 10.4 10.4 1 22 1 Z"
+            className="folder-back-path"
             style={{
               fill: 'var(--folder-back-fill)',
               stroke: 'var(--folder-back-stroke)',

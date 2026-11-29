@@ -556,7 +556,7 @@ export function MenuDrawer({
 
               <div className="menu-popover-divider" role="separator" />
 
-              {/* Group 2: Compact Monochrome Theme Segmented Control */}
+              {/* Group 2: Compact Monochrome Theme Segmented Control (sliding 220ms pill) */}
               <motion.div {...itemMotionProps(itemIdx++)} className="px-0.5 py-1">
                 <div
                   role="radiogroup"
@@ -573,14 +573,29 @@ export function MenuDrawer({
                         role="radio"
                         aria-checked={active}
                         onClick={() => setTheme(id)}
-                        className="h-[34px] px-1.5 rounded-[10px] flex items-center justify-center gap-1 text-[11.5px] font-medium whitespace-nowrap cursor-pointer transition-colors"
+                        className="relative h-[34px] px-1.5 rounded-[10px] flex items-center justify-center gap-1 text-[11.5px] font-medium whitespace-nowrap cursor-pointer"
                         style={{
-                          backgroundColor: active ? 'var(--popover-seg-active)' : 'transparent',
                           color: active ? 'var(--popover-text)' : 'var(--popover-text-muted)',
                         }}
                       >
-                        <Icon className="w-[13px] h-[13px] shrink-0" strokeWidth={1.85} />
-                        <span>{label}</span>
+                        {active && (
+                          <motion.span
+                            layoutId="san-theme-seg-pill"
+                            aria-hidden="true"
+                            transition={
+                              prefersReducedMotion
+                                ? { duration: 0 }
+                                : { duration: 0.22, ease: EASE_SMOOTH }
+                            }
+                            className="pointer-events-none absolute inset-0"
+                            style={{
+                              borderRadius: 10,
+                              backgroundColor: 'var(--popover-seg-active)',
+                            }}
+                          />
+                        )}
+                        <Icon className="relative z-10 w-[13px] h-[13px] shrink-0" strokeWidth={1.85} />
+                        <span className="relative z-10">{label}</span>
                       </button>
                     );
                   })}
