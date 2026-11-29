@@ -451,6 +451,136 @@ html[data-theme-transition="true"] .menu-popover-divider {
   display: none;
 }
 
+/* Folder Card Animations (Home): GPU-only transform & opacity */
+@keyframes folderCardEnter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes folderCardReturn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pageEnterFromFolder {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.folder-card-enter {
+  animation: folderCardEnter 250ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.folder-card-return {
+  animation: folderCardReturn 250ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.page-enter-from-folder {
+  animation: pageEnterFromFolder 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.folder-card-wrapper {
+  transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1), transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
+.folder-card-wrapper[data-folder-state="dimmed"] {
+  opacity: 0;
+  transform: translateY(12px);
+  pointer-events: none;
+}
+
+.folder-card-wrapper[data-folder-state="opening"] {
+  z-index: 25;
+  pointer-events: none;
+}
+
+.folder-card-shell {
+  transform: translateY(0) scale(1);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.folder-photo-left {
+  transform: translate3d(0, 0, 0) rotate(-6deg);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.folder-photo-center {
+  transform: translate3d(0, 0, 0) rotate(0deg);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.folder-photo-right {
+  transform: translate3d(0, 0, 0) rotate(6deg);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Desktop hover/focus ONLY (no sticky hover on touch devices) */
+@media (hover: hover) and (pointer: fine) {
+  .folder-card-root:hover .folder-card-shell,
+  .folder-card-root:focus-visible .folder-card-shell {
+    transform: translateY(-6px);
+  }
+
+  .folder-card-root:hover .folder-photo-left,
+  .folder-card-root:focus-visible .folder-photo-left {
+    transform: translate3d(-6px, -10px, 0) rotate(-9.5deg);
+  }
+
+  .folder-card-root:hover .folder-photo-center,
+  .folder-card-root:focus-visible .folder-photo-center {
+    transform: translate3d(0, -14px, 0) rotate(0deg);
+  }
+
+  .folder-card-root:hover .folder-photo-right,
+  .folder-card-root:focus-visible .folder-photo-right {
+    transform: translate3d(6px, -10px, 0) rotate(9.5deg);
+  }
+}
+
+/* Touch/press feedback */
+.folder-card-root:active .folder-card-shell {
+  transform: scale(0.98);
+  transition: transform 140ms ease-out;
+}
+
+/* Selected folder opening transition (desktop & mobile) */
+.folder-card-wrapper[data-folder-state="opening"] .folder-card-shell {
+  transform: translateY(-10px) scale(1.02);
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.folder-card-wrapper[data-folder-state="opening"] .folder-photo-left {
+  transform: translate3d(-10px, -16px, 0) rotate(-10deg);
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.folder-card-wrapper[data-folder-state="opening"] .folder-photo-center {
+  transform: translate3d(0, -22px, 0) rotate(0deg);
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.folder-card-wrapper[data-folder-state="opening"] .folder-photo-right {
+  transform: translate3d(10px, -16px, 0) rotate(10deg);
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 /* Pure fade-only overlay appearance (no forwards fill so backdrop-filter is never isolated after fade) */
 @keyframes overlayFadeIn {
   from {
@@ -537,7 +667,16 @@ input:focus-visible {
 
   .menu-popover-item,
   .menu-popover-item:active,
-  .menu-popover-item::before {
+  .menu-popover-item::before,
+  .folder-card-enter,
+  .folder-card-return,
+  .page-enter-from-folder,
+  .folder-card-wrapper,
+  .folder-card-shell,
+  .folder-photo-left,
+  .folder-photo-center,
+  .folder-photo-right {
+    animation: none !important;
     transition: none !important;
     transform: none !important;
   }

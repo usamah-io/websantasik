@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import type { AlbumSummary } from '@/data/albums';
@@ -14,9 +15,10 @@ export interface FolderCardItem extends AlbumSummary {
 interface AlbumFolderCardProps {
   album: FolderCardItem;
   priority?: boolean;
+  onSelect?: (e: MouseEvent<HTMLAnchorElement>, album: FolderCardItem, href: string) => void;
 }
 
-export function AlbumFolderCard({ album, priority = false }: AlbumFolderCardProps) {
+export function AlbumFolderCard({ album, priority = false, onSelect }: AlbumFolderCardProps) {
   const [leftCover, centerCover, rightCover] = [
     album.coverPhotos[0],
     album.coverPhotos[1] || album.coverPhotos[0],
@@ -32,11 +34,12 @@ export function AlbumFolderCard({ album, priority = false }: AlbumFolderCardProp
   return (
     <Link
       href={targetHref}
+      onClick={(e) => onSelect?.(e, album, targetHref)}
       aria-label={`Buka ${album.judul}, ${countText}`}
-      className="group relative block w-full max-w-[320px] sm:max-w-[340px] mx-auto pt-4 pb-2 focus-visible:outline-none"
+      className="folder-card-root group relative block w-full max-w-[320px] sm:max-w-[340px] mx-auto pt-4 pb-2 focus-visible:outline-none"
     >
-      {/* Interactive container: only subtle 5px upward lift on hover/press, respects prefers-reduced-motion */}
-      <div className="relative aspect-[1.22/1] w-full transition-transform duration-200 ease-out group-hover:-translate-y-1.5 group-active:translate-y-0 motion-reduce:transition-none motion-reduce:group-hover:translate-y-0">
+      {/* Interactive container: desktop hover lift (-6px) + photo fan-out; mobile press scale(0.98) */}
+      <div className="folder-card-shell relative aspect-[1.22/1] w-full">
         {/* Soft ground shadow below folder */}
         <div
           aria-hidden="true"
@@ -68,9 +71,9 @@ export function AlbumFolderCard({ album, priority = false }: AlbumFolderCardProp
 
         {/* LAYER 2: 3 COVER PHOTOS PEEKING ~38-42% ABOVE FRONT GLASS POCKET */}
         <div className="pointer-events-none absolute inset-x-3 top-2 bottom-3 overflow-visible">
-          {/* Left photo (-6 deg) */}
+          {/* Left photo (-6 deg, fans out subtly on desktop hover & open) */}
           {leftCover && (
-            <div className="absolute left-[4%] top-[11%] w-[45%] aspect-[4/5] -rotate-6 rounded-[14px] overflow-hidden bg-slate-900 shadow-[0_10px_24px_rgba(0,0,0,0.34)] border border-white/20">
+            <div className="folder-photo-left absolute left-[4%] top-[11%] w-[45%] aspect-[4/5] rounded-[14px] overflow-hidden bg-slate-900 shadow-[0_10px_24px_rgba(0,0,0,0.34)] border border-white/20">
               <Image
                 src={leftCover}
                 alt=""
@@ -84,9 +87,9 @@ export function AlbumFolderCard({ album, priority = false }: AlbumFolderCardProp
             </div>
           )}
 
-          {/* Right photo (+6 deg) */}
+          {/* Right photo (+6 deg, fans out subtly on desktop hover & open) */}
           {rightCover && (
-            <div className="absolute right-[4%] top-[11%] w-[45%] aspect-[4/5] rotate-6 rounded-[14px] overflow-hidden bg-slate-900 shadow-[0_10px_24px_rgba(0,0,0,0.34)] border border-white/20">
+            <div className="folder-photo-right absolute right-[4%] top-[11%] w-[45%] aspect-[4/5] rounded-[14px] overflow-hidden bg-slate-900 shadow-[0_10px_24px_rgba(0,0,0,0.34)] border border-white/20">
               <Image
                 src={rightCover}
                 alt=""
@@ -100,9 +103,9 @@ export function AlbumFolderCard({ album, priority = false }: AlbumFolderCardProp
             </div>
           )}
 
-          {/* Center photo (straight, tallest, in front of left/right) */}
+          {/* Center photo (straight, tallest, lifts subtly on desktop hover & open) */}
           {centerCover && (
-            <div className="absolute left-1/2 -translate-x-1/2 top-[3%] w-[49%] aspect-[4/5] z-10 rounded-[14px] overflow-hidden bg-slate-900 shadow-[0_12px_28px_rgba(0,0,0,0.4)] border border-white/25">
+            <div className="folder-photo-center absolute left-[25.5%] top-[3%] w-[49%] aspect-[4/5] z-10 rounded-[14px] overflow-hidden bg-slate-900 shadow-[0_12px_28px_rgba(0,0,0,0.4)] border border-white/25">
               <Image
                 src={centerCover}
                 alt={`Sampul ${album.judul}`}

@@ -66,9 +66,20 @@ export function CertificatesView({ certificates }: CertificatesViewProps) {
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [isSharing, setIsSharing] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [enteredFromFolder, setEnteredFromFolder] = useState(false);
 
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Play brief 300ms fade-in + translateY(8px -> 0) ONLY when navigated from Home folder card
+  useEffect(() => {
+    try {
+      if (window.sessionStorage.getItem('san-folder-enter') === '1') {
+        window.sessionStorage.removeItem('san-folder-enter');
+        setEnteredFromFolder(true);
+      }
+    } catch {}
+  }, []);
 
   const showToast = useCallback((message: string, fallbackUrl?: string, durationMs = 3600) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -261,6 +272,9 @@ export function CertificatesView({ certificates }: CertificatesViewProps) {
   }, [previewCert, isSharing, showToast]);
 
   const handleTopBack = useCallback(() => {
+    try {
+      window.sessionStorage.setItem('san-return-home', '1');
+    } catch {}
     if (hasInternalHistory) router.back();
     else router.push('/');
   }, [hasInternalHistory, router]);
@@ -268,7 +282,11 @@ export function CertificatesView({ certificates }: CertificatesViewProps) {
   const formatCounter = (n: number) => String(n).padStart(2, '0');
 
   return (
-    <div className="min-h-[100dvh] flex flex-col justify-between relative select-none overflow-x-hidden">
+    <div
+      className={`${
+        enteredFromFolder ? 'page-enter-from-folder' : ''
+      } min-h-[100dvh] flex flex-col justify-between relative select-none overflow-x-hidden`}
+    >
       {/* 1. UNIFIED FLOATING TOP BAR */}
       <header className="gallery-header-safe relative z-30 w-full max-w-6xl mx-auto">
         {/* Mobile portrait: 2 tidy rows */}

@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback, type MouseEvent } from 'react';
+import { useRouter } from 'next/navigation';
 import { Menu, Search, X } from 'lucide-react';
 import { AlbumFolderCard, type FolderCardItem } from './AlbumFolderCard';
 import { MenuDrawer } from '@/components/layout/MenuDrawer';
@@ -8,18 +9,78 @@ import { SanLogo } from '@/components/ui/SanLogo';
 import { useTheme } from '@/components/theme/ThemeProvider';
 import { useOverlayHistory } from '@/lib/useOverlayHistory';
 
+const FOLDER_OPEN_NAV_DELAY_MS = 340;
+
 interface HomeAlbumsViewProps {
   albums: FolderCardItem[];
 }
 
 export function HomeAlbumsView({ albums }: HomeAlbumsViewProps) {
+  const router = useRouter();
   const { setWallpaperUrl } = useTheme();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [openingSlug, setOpeningSlug] = useState<string | null>(null);
+  const [returningFromAlbum, setReturningFromAlbum] = useState(false);
+
+  const navTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const searchHistory = useOverlayHistory('home-search', searchOpen, () => setSearchOpen(false));
+
+  // Prefetch destination folder routes so 340ms folder-open transition lands instantaneously
+  useEffect(() => {
+    for (const album of albums) {
+      router.prefetch(album.href || `/album/${album.slug}`);
+    }
+  }, [albums, router]);
+
+  // Detect return from album/certificate page via Back button for brief 250ms reverse fade-in
+  useEffect(() => {
+    try {
+      if (window.sessionStorage.getItem('san-return-home') === '1') {
+        window.sessionStorage.removeItem('san-return-home');
+        setReturningFromAlbum(true);
+      }
+    } catch {}
+
+    const onPageShow = () => setOpeningSlug(null);
+    window.addEventListener('pageshow', onPageShow);
+    return () => {
+      window.removeEventListener('pageshow', onPageShow);
+      if (navTimerRef.current) clearTimeout(navTimerRef.current);
+    };
+  }, []);
+
+  const handleSelectFolder = useCallback(
+    (e: MouseEvent<HTMLAnchorElement>, album: FolderCardItem, href: string) => {
+      // Allow browser modifier clicks (Ctrl/Cmd/Shift/Middle click) to work natively
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      e.preventDefault();
+      if (openingSlug) return;
+
+      const reduceMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      if (reduceMotion) {
+        router.push(href);
+        return;
+      }
+
+      try {
+        window.sessionStorage.setItem('san-folder-enter', '1');
+      } catch {}
+
+      setOpeningSlug(album.slug);
+      navTimerRef.current = setTimeout(() => {
+        navTimerRef.current = null;
+        router.push(href);
+      }, FOLDER_OPEN_NAV_DELAY_MS);
+    },
+    [openingSlug, router]
+  );
 
   // Set Wallpaper theme backdrop to first album's ultra-light 40px cover blur
   useEffect(() => {
@@ -203,14 +264,34 @@ export function HomeAlbumsView({ albums }: HomeAlbumsViewProps) {
           </div>
         ) : (
           <div className="w-full max-w-[1080px] mx-auto flex flex-wrap items-center justify-center gap-8 sm:gap-9 lg:gap-10">
-            {filteredAlbums.map((album, idx) => (
-              <div
-                key={album.slug}
-                className="w-full max-w-[320px] sm:w-[calc(50%-18px)] sm:max-w-[330px] lg:w-[calc(33.333%-27px)] lg:max-w-[336px] min-w-0"
-              >
-                <AlbumFolderCard album={album} priority={idx === 0} />
-              </div>
-            ))}
+            {filteredAlbums.map((album, idx) => {
+              const folderState = openingSlug
+                ? openingSlug === album.slug
+                  ? 'opening'
+                  : 'dimmed'
+                : 'idle';
+              const entryClass = returningFromAlbum ? 'folder-card-return' : 'folder-card-enter';
+              const entryDelayMs = returningFromAlbum ? idx * 40 : idx * 60;
+
+              return (
+                <div
+                  key={album.slug}
+                  data-folder-state={folderState}
+                  className="folder-card-wrapper w-full max-w-[320px] sm:w-[calc(50%-18px)] sm:max-w-[330px] lg:w-[calc(33.333%-27px)] lg:max-w-[336px] min-w-0"
+                >
+                  <div
+                    className={entryClass}
+                    style={{ animationDelay: `${entryDelayMs}ms` }}
+                  >
+                    <AlbumFolderCard
+                      album={album}
+                      priority={idx === 0}
+                      onSelect={handleSelectFolder}
+                    />
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </section>

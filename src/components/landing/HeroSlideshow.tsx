@@ -70,10 +70,21 @@ export function HeroSlideshow({
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [flipCommand, setFlipCommand] = useState<FlipCommand | null>(null);
   const [isDesktopSpread, setIsDesktopSpread] = useState(false);
+  const [enteredFromFolder, setEnteredFromFolder] = useState(false);
 
   const cmdSeqRef = useRef(0);
   const progressBarRef = useRef<HTMLDivElement>(null);
   const scrubbingRef = useRef(false);
+
+  // Play brief 300ms fade-in + translateY(8px -> 0) ONLY when navigated from Home folder card (zero cold-load LCP impact)
+  useEffect(() => {
+    try {
+      if (window.sessionStorage.getItem('san-folder-enter') === '1') {
+        window.sessionStorage.removeItem('san-folder-enter');
+        setEnteredFromFolder(true);
+      }
+    } catch {}
+  }, []);
 
   // History-aware overlays so Back (including Android Back) closes Lightbox -> Grid -> Search -> Menu cleanly first
   const searchHistory = useOverlayHistory('search', searchOpen, () => setSearchOpen(false));
@@ -197,6 +208,9 @@ export function HeroSlideshow({
       gridHistory.closeWithHistory();
       return;
     }
+    try {
+      window.sessionStorage.setItem('san-return-home', '1');
+    } catch {}
     if (hasInternalHistory) {
       router.back();
     } else {
@@ -233,6 +247,8 @@ export function HeroSlideshow({
     <div
       className={`${
         isBookView ? 'h-[100dvh] overflow-hidden' : 'min-h-[100dvh] overflow-x-hidden'
+      } ${
+        enteredFromFolder ? 'page-enter-from-folder' : ''
       } flex flex-col justify-between relative select-none`}
     >
       {/* 1. FLOATING TOP BAR — 2 tidy rows on mobile portrait, 1 symmetric row on desktop & landscape phone */}
