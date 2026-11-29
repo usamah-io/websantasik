@@ -5,6 +5,8 @@
   "folder": "/images",
   "coverBlur": "/images/blur/foto1.webp",
   "photoCount": 20,
+  "landscapeCount": 0,
+  "portraitCount": 20,
   "coverPhotos": [
     "/images/thumbs/foto1.webp",
     "/images/thumbs/foto2.webp",

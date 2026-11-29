@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  FolderDown,
   Share2,
   Loader2,
   Menu,
@@ -27,6 +28,7 @@ export interface DownloadPhotoItem {
   fileName: string;
   width: number;
   height: number;
+  orientation: 'landscape' | 'portrait';
   albumSlug: string;
   albumTitle: string;
   photoNumber: number;
@@ -37,7 +39,10 @@ export interface DownloadAlbumGroup {
   judul: string;
   tanggal: string;
   coverBlur?: string;
+  bookOrientationFilter?: 'landscape' | 'portrait';
   photoCount: number;
+  landscapeCount: number;
+  portraitCount: number;
   photos: DownloadPhotoItem[];
 }
 
@@ -98,16 +103,20 @@ export function DownloadGalleryView({ albums }: DownloadGalleryViewProps) {
   const { setWallpaperUrl, hasInternalHistory } = useTheme();
 
   const [selectedSlug, setSelectedSlug] = useState<string>(albums[0]?.slug || 'all');
+  const [orientationFilter, setOrientationFilter] = useState<'portrait' | 'landscape' | 'all'>('portrait');
   const [visibleCount, setVisibleCount] = useState<number>(INITIAL_BATCH);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [downloadingPhotoId, setDownloadingPhotoId] = useState<string | null>(null);
+  const [zipState, setZipState] = useState<{ current: number; total: number } | null>(null);
   const [isSharing, setIsSharing] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const loadMoreSentinelRef = useRef<HTMLDivElement>(null);
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const zipAbortRef = useRef<AbortController | null>(null);
 
   const showToast = useCallback((message: string, fallbackUrl?: string, durationMs = 3600) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -118,18 +127,82 @@ export function DownloadGalleryView({ albums }: DownloadGalleryViewProps) {
     }, durationMs);
   }, []);
 
+  // Support optional deep-link query params e.g. /unduh?album=sekolah-nusantara&bagian=potret (keeps route static)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const albumParam = params.get('album');
+    const bagianParam = params.get('bagian');
+
+    if (albumParam && (albumParam === 'all' || albums.some((a) => a.slug === albumParam))) {
+      setSelectedSlug(albumParam);
+      setVisibleCount(INITIAL_BATCH);
+    }
+    if (bagianParam === 'potret' || bagianParam === 'portrait') {
+      setOrientationFilter('portrait');
+    } else if (bagianParam === 'landscape') {
+      setOrientationFilter('landscape');
+    } else if (bagianParam === 'semua' || bagianParam === 'all') {
+      setOrientationFilter('all');
+    }
+  }, [albums]);
+
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      zipAbortRef.current?.abort();
     };
   }, []);
 
   const allPhotos = useMemo(() => albums.flatMap((a) => a.photos), [albums]);
 
+  const selectedAlbum = useMemo(
+    () => (selectedSlug === 'all' ? null : albums.find((a) => a.slug === selectedSlug) || null),
+    [albums, selectedSlug]
+  );
+
+  // Special "Foto Potret" section applies ONLY to albums configured as landscape-only in book view (Sekolah Nusantara)
+  const hasPortraitSection = Boolean(
+    selectedAlbum &&
+      selectedAlbum.bookOrientationFilter === 'landscape' &&
+      selectedAlbum.portraitCount > 0
+  );
+
+  const selectedAlbumPortraitPhotos = useMemo(
+    () =>
+      selectedAlbum
+        ? selectedAlbum.photos.filter((p) => p.orientation === 'portrait')
+        : [],
+    [selectedAlbum]
+  );
+
+  const selectedAlbumLandscapePhotos = useMemo(
+    () =>
+      selectedAlbum
+        ? selectedAlbum.photos.filter((p) => p.orientation === 'landscape')
+        : [],
+    [selectedAlbum]
+  );
+
   const activePhotos = useMemo(() => {
     if (selectedSlug === 'all') return allPhotos;
-    return albums.find((a) => a.slug === selectedSlug)?.photos || [];
-  }, [albums, allPhotos, selectedSlug]);
+    if (!selectedAlbum) return [];
+    if (hasPortraitSection) {
+      if (orientationFilter === 'portrait') return selectedAlbumPortraitPhotos;
+      if (orientationFilter === 'landscape') return selectedAlbumLandscapePhotos;
+    }
+    return selectedAlbum.photos;
+  }, [
+    selectedSlug,
+    allPhotos,
+    selectedAlbum,
+    hasPortraitSection,
+    orientationFilter,
+    selectedAlbumPortraitPhotos,
+    selectedAlbumLandscapePhotos,
+  ]);
+
+  const isPortraitSectionActive = hasPortraitSection && orientationFilter === 'portrait';
 
   const visiblePhotos = useMemo(
     () => activePhotos.slice(0, visibleCount),
@@ -162,8 +235,20 @@ export function DownloadGalleryView({ albums }: DownloadGalleryViewProps) {
   }, [previewPhoto?.blur, albums, selectedSlug, setWallpaperUrl]);
 
   // Reset rendered batch to 48 when changing album tab
-  const handleSelectAlbum = useCallback((slug: string) => {
-    setSelectedSlug(slug);
+  const handleSelectAlbum = useCallback(
+    (slug: string) => {
+      setSelectedSlug(slug);
+      setVisibleCount(INITIAL_BATCH);
+      const target = albums.find((a) => a.slug === slug);
+      if (target?.bookOrientationFilter === 'landscape' && target.portraitCount > 0) {
+        setOrientationFilter('portrait');
+      }
+    },
+    [albums]
+  );
+
+  const handleSelectOrientation = useCallback((mode: 'portrait' | 'landscape' | 'all') => {
+    setOrientationFilter(mode);
     setVisibleCount(INITIAL_BATCH);
   }, []);
 
@@ -213,39 +298,128 @@ export function DownloadGalleryView({ albums }: DownloadGalleryViewProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [previewIndex, drawerOpen, previewHistory, stepPreview]);
 
-  // Blob-based full-resolution download (saves directly with clean filename, never opens a new tab unless fallback triggered on error)
-  const handleDownload = useCallback(async () => {
-    if (!previewPhoto || isDownloading) return;
-    setIsDownloading(true);
+  // Shared Blob-based single-photo download (works from both preview modal and direct card button)
+  const triggerPhotoDownload = useCallback(
+    async (photo: DownloadPhotoItem, source: 'preview' | 'card') => {
+      if (source === 'preview') {
+        if (isDownloading) return;
+        setIsDownloading(true);
+      } else {
+        if (downloadingPhotoId) return;
+        setDownloadingPhotoId(photo.id);
+      }
+
+      try {
+        let targetUrl = photo.download || photo.medium;
+        let response = await fetch(targetUrl, { cache: 'no-store' });
+        if (!response.ok && targetUrl !== photo.medium) {
+          targetUrl = photo.medium;
+          response = await fetch(targetUrl, { cache: 'no-store' });
+        }
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        const blob = await response.blob();
+        if (!blob || blob.size === 0) {
+          throw new Error('Empty file blob');
+        }
+
+        const objectUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = objectUrl;
+        link.download = buildCleanFileName(photo, targetUrl);
+        link.style.display = 'none';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+
+        // Delay revoke slightly so mobile/desktop browsers finish attaching the download stream
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 4000);
+      } catch {
+        showToast('Gagal mengunduh, coba lagi', photo.download || photo.medium, 4000);
+      } finally {
+        if (source === 'preview') setIsDownloading(false);
+        else setDownloadingPhotoId(null);
+      }
+    },
+    [isDownloading, downloadingPhotoId, showToast]
+  );
+
+  const handleDownload = useCallback(() => {
+    if (!previewPhoto) return;
+    void triggerPhotoDownload(previewPhoto, 'preview');
+  }, [previewPhoto, triggerPhotoDownload]);
+
+  // Download all portrait photos in Sekolah Nusantara as a single client-side ZIP (Store mode, lazy-imported)
+  const handleDownloadPortraitZip = useCallback(async () => {
+    if (!selectedAlbum || selectedAlbumPortraitPhotos.length === 0 || zipState) return;
+
+    const controller = new AbortController();
+    zipAbortRef.current = controller;
+    const total = selectedAlbumPortraitPhotos.length;
+    setZipState({ current: 0, total });
 
     try {
-      const response = await fetch(previewPhoto.download, { cache: 'no-store' });
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
+      const { buildZipBlob } = await import('@/lib/zipBuilder');
+      const entries: Array<{ name: string; data: Uint8Array } | null> = new Array(total).fill(null);
+      let nextIdx = 0;
+      let doneCount = 0;
+      const folderPrefix = `foto-potret-${selectedAlbum.slug}`;
 
-      const blob = await response.blob();
-      if (!blob || blob.size === 0) {
-        throw new Error('Empty file blob');
-      }
+      const worker = async () => {
+        while (nextIdx < total) {
+          if (controller.signal.aborted) return;
+          const idx = nextIdx++;
+          const photo = selectedAlbumPortraitPhotos[idx];
+          const url = photo.medium || photo.download;
+          const res = await fetch(url, { signal: controller.signal });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const buf = await res.arrayBuffer();
+          const num = String(idx + 1).padStart(3, '0');
+          const ext = getFileExtension(url);
+          entries[idx] = {
+            name: `${folderPrefix}/san-tasikmalaya-${selectedAlbum.slug}-potret-${num}${ext}`,
+            data: new Uint8Array(buf),
+          };
+          doneCount += 1;
+          setZipState({ current: doneCount, total });
+        }
+      };
 
-      const objectUrl = URL.createObjectURL(blob);
+      const concurrency = Math.min(6, total);
+      await Promise.all(Array.from({ length: concurrency }, () => worker()));
+
+      if (controller.signal.aborted) return;
+
+      const validEntries = entries.filter((e): e is { name: string; data: Uint8Array } => e !== null);
+      const zipBlob = buildZipBlob(validEntries);
+      const objectUrl = URL.createObjectURL(zipBlob);
       const link = document.createElement('a');
       link.href = objectUrl;
-      link.download = buildCleanFileName(previewPhoto);
+      link.download = `san-tasikmalaya-${selectedAlbum.slug}-foto-potret.zip`;
       link.style.display = 'none';
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 6000);
 
-      // Delay revoke slightly so mobile/desktop browsers finish attaching the download stream
-      setTimeout(() => URL.revokeObjectURL(objectUrl), 4000);
-    } catch {
-      showToast('Gagal mengunduh, coba lagi', previewPhoto.download, 4000);
+      showToast(`ZIP siap diunduh (${validEntries.length} foto potret)`, undefined, 4000);
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        showToast('Pembuatan ZIP dibatalkan', undefined, 2600);
+      } else {
+        showToast('Gagal membuat ZIP, coba unduh satuan atau ulangi lagi', undefined, 4200);
+      }
     } finally {
-      setIsDownloading(false);
+      zipAbortRef.current = null;
+      setZipState(null);
     }
-  }, [previewPhoto, isDownloading, showToast]);
+  }, [selectedAlbum, selectedAlbumPortraitPhotos, zipState, showToast]);
+
+  const handleCancelZip = useCallback(() => {
+    zipAbortRef.current?.abort();
+  }, []);
 
   // Last-resort fallback triggered ONLY when user taps fallback action after a download failure
   const handleFallbackOpenTab = useCallback(
@@ -460,34 +634,193 @@ export function DownloadGalleryView({ albums }: DownloadGalleryViewProps) {
           </button>
         </div>
 
-        {/* Square Thumbnail Grid: Mobile 3 col, Tablet 4-5 col, Desktop 6 col (thumbs only, lazy-load, fixed 400x400) */}
-        <div
-          aria-label="Daftar thumbnail foto"
-          className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2 sm:gap-3"
-        >
-          {visiblePhotos.map((photo, idx) => (
-            <button
-              key={photo.id}
-              type="button"
-              onClick={() => setPreviewIndex(idx)}
-              aria-label={`Pratinjau ${photo.title}`}
-              className="group relative aspect-square rounded-[12px] sm:rounded-[14px] overflow-hidden border border-[var(--glass-border)] bg-[var(--blank-page-bg)] cursor-pointer focus-visible:outline-none"
+        {/* Sub-filter khusus Sekolah Nusantara: Foto Potret (tersedia khusus di unduh) / Foto Landscape / Semua */}
+        {hasPortraitSection && selectedAlbum && (
+          <div className="space-y-4">
+            <div
+              role="tablist"
+              aria-label={`Filter orientasi ${selectedAlbum.judul}`}
+              className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5"
             >
-              <Image
-                src={photo.thumb}
-                alt={photo.title}
-                width={400}
-                height={400}
-                unoptimized
-                preload={idx === 0}
-                fetchPriority={idx < 3 ? 'high' : 'low'}
-                loading={idx < 3 ? 'eager' : 'lazy'}
-                decoding="async"
-                className="w-full h-full object-cover transition-transform duration-200 ease-out group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
-              />
-            </button>
-          ))}
-        </div>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={orientationFilter === 'portrait'}
+                onClick={() => handleSelectOrientation('portrait')}
+                className={`shrink-0 min-h-[38px] px-3.5 rounded-full text-xs font-medium whitespace-nowrap cursor-pointer transition-colors ${
+                  orientationFilter === 'portrait' ? 'glass-pill-active font-semibold' : 'glass-pill'
+                }`}
+              >
+                Foto Potret{' '}
+                <span className="opacity-75 text-[11px]">({selectedAlbum.portraitCount})</span>
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={orientationFilter === 'landscape'}
+                onClick={() => handleSelectOrientation('landscape')}
+                className={`shrink-0 min-h-[38px] px-3.5 rounded-full text-xs font-medium whitespace-nowrap cursor-pointer transition-colors ${
+                  orientationFilter === 'landscape' ? 'glass-pill-active font-semibold' : 'glass-pill'
+                }`}
+              >
+                Foto Landscape{' '}
+                <span className="opacity-75 text-[11px]">({selectedAlbum.landscapeCount})</span>
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={orientationFilter === 'all'}
+                onClick={() => handleSelectOrientation('all')}
+                className={`shrink-0 min-h-[38px] px-3.5 rounded-full text-xs font-medium whitespace-nowrap cursor-pointer transition-colors ${
+                  orientationFilter === 'all' ? 'glass-pill-active font-semibold' : 'glass-pill'
+                }`}
+              >
+                Semua Foto{' '}
+                <span className="opacity-75 text-[11px]">({selectedAlbum.photoCount})</span>
+              </button>
+            </div>
+
+            {isPortraitSectionActive && (
+              <section
+                aria-label={`Foto Potret ${selectedAlbum.judul}`}
+                className="glass-panel rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5"
+              >
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-sm sm:text-base font-semibold text-[var(--text-primary)]">
+                      Foto Potret &mdash; {selectedAlbum.judul}
+                    </h2>
+                    <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full glass-pill-active">
+                      {selectedAlbum.portraitCount} Foto
+                    </span>
+                  </div>
+                  <p className="text-xs text-[var(--text-muted)] leading-relaxed">
+                    Foto berorientasi potret dari kegiatan {selectedAlbum.judul} tidak tampil di tampilan buku dan tersedia khusus untuk diunduh di sini.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  {zipState ? (
+                    <>
+                      <div className="min-h-[44px] px-4 rounded-full bg-orange-500/90 text-slate-950 font-semibold text-xs sm:text-sm inline-flex items-center gap-2">
+                        <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none shrink-0" />
+                        <span>
+                          Menyiapkan ZIP ({zipState.current}/{zipState.total})
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleCancelZip}
+                        className="min-h-[44px] px-3.5 rounded-full glass-pill text-xs font-medium text-[var(--text-primary)] cursor-pointer"
+                      >
+                        Batal
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleDownloadPortraitZip}
+                      data-download-zip-btn="true"
+                      className="min-h-[44px] px-4 sm:px-5 rounded-full bg-orange-500 hover:bg-orange-400 text-slate-950 font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-[0_8px_22px_rgba(249,115,22,0.28)] transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <FolderDown className="w-4 h-4 shrink-0" />
+                      <span>Unduh Semua (ZIP)</span>
+                    </button>
+                  )}
+                </div>
+              </section>
+            )}
+          </div>
+        )}
+
+        {/* Portrait Download Grid (Sekolah Nusantara -> Foto Potret: portrait thumbnail + direct Unduh button per foto) */}
+        {isPortraitSectionActive ? (
+          <div
+            aria-label="Daftar foto potret Sekolah Nusantara"
+            className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4"
+          >
+            {visiblePhotos.map((photo, idx) => {
+              const isCardDownloading = downloadingPhotoId === photo.id;
+              return (
+                <article
+                  key={photo.id}
+                  className="group glass-panel rounded-[16px] overflow-hidden flex flex-col"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setPreviewIndex(idx)}
+                    aria-label={`Pratinjau ${photo.title}`}
+                    className="relative w-full aspect-[3/4] overflow-hidden bg-[var(--blank-page-bg)] cursor-pointer focus-visible:outline-none"
+                  >
+                    <Image
+                      src={photo.thumb}
+                      alt={photo.title}
+                      width={300}
+                      height={400}
+                      unoptimized
+                      preload={idx === 0}
+                      fetchPriority={idx < 3 ? 'high' : 'low'}
+                      loading={idx < 3 ? 'eager' : 'lazy'}
+                      decoding="async"
+                      className="w-full h-full object-cover transition-transform duration-200 ease-out group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+                    />
+                  </button>
+
+                  <div className="px-2.5 py-2 flex items-center justify-between gap-2 border-t border-[var(--divider)]">
+                    <span className="text-[11px] font-mono text-[var(--text-muted)] truncate">
+                      Potret #{formatCounter(idx + 1)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void triggerPhotoDownload(photo, 'card')}
+                      disabled={Boolean(downloadingPhotoId)}
+                      aria-label={`Unduh ${photo.title}`}
+                      className="min-h-[34px] px-2.5 rounded-full bg-orange-500 hover:bg-orange-400 text-slate-950 text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-65 shrink-0"
+                    >
+                      {isCardDownloading ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none shrink-0" />
+                      ) : (
+                        <Download className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                      <span>{isCardDownloading ? '...' : 'Unduh'}</span>
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        ) : (
+          /* Square Thumbnail Grid: Mobile 3 col, Tablet 4-5 col, Desktop 6 col (thumbs only, lazy-load, fixed 400x400) */
+          <div
+            aria-label="Daftar thumbnail foto"
+            className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2 sm:gap-3"
+          >
+            {visiblePhotos.map((photo, idx) => (
+              <button
+                key={photo.id}
+                type="button"
+                onClick={() => setPreviewIndex(idx)}
+                aria-label={`Pratinjau ${photo.title}`}
+                className="group relative aspect-square rounded-[12px] sm:rounded-[14px] overflow-hidden border border-[var(--glass-border)] bg-[var(--blank-page-bg)] cursor-pointer focus-visible:outline-none"
+              >
+                <Image
+                  src={photo.thumb}
+                  alt={photo.title}
+                  width={400}
+                  height={400}
+                  unoptimized
+                  preload={idx === 0}
+                  fetchPriority={idx < 3 ? 'high' : 'low'}
+                  loading={idx < 3 ? 'eager' : 'lazy'}
+                  decoding="async"
+                  className="w-full h-full object-cover transition-transform duration-200 ease-out group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+                />
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Load More Sentinel + Manual Fallback Button */}
         {hasMore && (
@@ -514,6 +847,26 @@ export function DownloadGalleryView({ albums }: DownloadGalleryViewProps) {
 
       {/* 4. MENU DRAWER */}
       <MenuDrawer isOpen={drawerOpen} onClose={() => setDrawerOpen(false)} />
+
+      {/* Page-level Temporary Toast (when fullscreen preview is closed, e.g. ZIP complete or single-card error) */}
+      {toast && previewIndex === null && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="overlay-fade-in fixed bottom-6 left-1/2 -translate-x-1/2 z-40 max-w-[92vw] glass-panel rounded-full px-4 py-2.5 flex items-center gap-2.5 text-xs font-medium text-[var(--text-primary)] whitespace-nowrap shadow-lg"
+        >
+          <span>{toast.message}</span>
+          {toast.fallbackUrl && (
+            <button
+              type="button"
+              onClick={() => handleFallbackOpenTab(toast.fallbackUrl!)}
+              className="underline font-semibold text-[var(--accent-text)] cursor-pointer"
+            >
+              Buka di tab baru
+            </button>
+          )}
+        </div>
+      )}
 
       {/* 5. FULLSCREEN PHOTO PREVIEW OVERLAY (medium preview + [Prev] [Unduh] [Bagikan] [Next] + temporary toast) */}
       {previewPhoto && previewIndex !== null && (

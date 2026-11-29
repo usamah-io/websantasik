@@ -12,13 +12,20 @@ export default function UnduhFotoPage() {
 
   const albums: DownloadAlbumGroup[] = summaries.map((summary) => {
     const full = getAlbumBySlug(summary.slug);
+    const photos = full?.photos || [];
+    const landscapeCount = photos.filter((p) => p.orientation === 'landscape').length;
+    const portraitCount = photos.length - landscapeCount;
+
     return {
       slug: summary.slug,
       judul: summary.judul,
       tanggal: summary.tanggal,
       coverBlur: summary.coverBlur,
-      photoCount: full?.photos.length || 0,
-      photos: (full?.photos || []).map((p, idx) => ({
+      bookOrientationFilter: summary.bookOrientationFilter,
+      photoCount: photos.length,
+      landscapeCount,
+      portraitCount,
+      photos: photos.map((p, idx) => ({
         id: p.id,
         title: p.title,
         thumb: p.thumb,
@@ -28,6 +35,7 @@ export default function UnduhFotoPage() {
         fileName: p.fileName,
         width: p.width,
         height: p.height,
+        orientation: p.orientation,
         albumSlug: summary.slug,
         albumTitle: summary.judul,
         photoNumber: idx + 1,

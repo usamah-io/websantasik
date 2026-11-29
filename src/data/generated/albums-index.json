@@ -6,6 +6,8 @@
     "folder": "/images",
     "coverBlur": "/images/blur/foto1.webp",
     "photoCount": 20,
+    "landscapeCount": 0,
+    "portraitCount": 20,
     "coverPhotos": [
       "/images/thumbs/foto1.webp",
       "/images/thumbs/foto2.webp",
@@ -18,7 +20,10 @@
     "tanggal": "Oktober 2026",
     "folder": "/images/foto-san26",
     "coverBlur": "/images/foto-san26/blur/20261031_090031.webp",
+    "bookOrientationFilter": "landscape",
     "photoCount": 146,
+    "landscapeCount": 28,
+    "portraitCount": 118,
     "coverPhotos": [
       "/images/foto-san26/thumbs/20261031_090031.webp",
       "/images/foto-san26/thumbs/20261031_090041.webp",

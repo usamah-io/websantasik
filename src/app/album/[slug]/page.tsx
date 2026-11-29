@@ -19,9 +19,14 @@ export async function generateMetadata({
   if (!album) {
     return { title: 'Album Tidak Ditemukan | SAN Chapter Tasikmalaya' };
   }
+  const displayedCount =
+    album.bookOrientationFilter === 'landscape'
+      ? album.photos.filter((p) => p.orientation === 'landscape').length
+      : album.photoCount;
+
   return {
     title: `${album.judul} | SAN Chapter Tasikmalaya`,
-    description: `Dokumentasi ${album.judul} (${album.photoCount} foto) — Senyum Anak Nusantara Chapter Tasikmalaya.`,
+    description: `Dokumentasi ${album.judul} (${displayedCount} foto) — Senyum Anak Nusantara Chapter Tasikmalaya.`,
   };
 }
 
@@ -37,7 +42,15 @@ export default async function AlbumDetailPage({
     notFound();
   }
 
-  const photos: GalleryPhoto[] = album.photos.map((p) => ({
+  const landscapeOnly = album.bookOrientationFilter === 'landscape';
+  const filteredPhotos = album.bookOrientationFilter
+    ? album.photos.filter((p) => p.orientation === album.bookOrientationFilter)
+    : album.photos;
+  const portraitDownloadCount = landscapeOnly
+    ? album.photos.filter((p) => p.orientation === 'portrait').length
+    : 0;
+
+  const photos: GalleryPhoto[] = filteredPhotos.map((p) => ({
     id: p.id,
     title: p.title,
     imageUrl: p.src,
@@ -55,9 +68,12 @@ export default async function AlbumDetailPage({
   return (
     <HeroSlideshow
       photos={photos}
+      albumSlug={album.slug}
       albumTitle={album.judul}
       albumLogo={album.logo}
       showBackButton={true}
+      landscapeOnly={landscapeOnly}
+      portraitDownloadCount={portraitDownloadCount}
     />
   );
 }

@@ -4,7 +4,10 @@
   "tanggal": "Oktober 2026",
   "folder": "/images/foto-san26",
   "coverBlur": "/images/foto-san26/blur/20261031_090031.webp",
+  "bookOrientationFilter": "landscape",
   "photoCount": 146,
+  "landscapeCount": 28,
+  "portraitCount": 118,
   "coverPhotos": [
     "/images/foto-san26/thumbs/20261031_090031.webp",
     "/images/foto-san26/thumbs/20261031_090041.webp",

@@ -103,15 +103,35 @@ async function ensureOptimizedAssets(inputPath, thumbPath, mediumPath, blurPath)
       generated = true;
     }
 
-    // Read post-EXIF-rotation natural dimensions from medium WebP
+    // Read post-EXIF-rotation natural dimensions from original file (fallback to medium WebP)
+    let origWidth = 0;
+    let origHeight = 0;
+    try {
+      const origMeta = await sharp(inputPath).metadata();
+      const isRotated = origMeta.orientation && origMeta.orientation >= 5 && origMeta.orientation <= 8;
+      origWidth = (isRotated ? origMeta.height : origMeta.width) || 0;
+      origHeight = (isRotated ? origMeta.width : origMeta.height) || 0;
+    } catch {
+      // Fallback to medium metadata below
+    }
+
     const meta = await sharp(mediumPath).metadata();
-    const width = meta.width || 1200;
-    const height = meta.height || 1600;
+    const width = meta.width || origWidth || 1200;
+    const height = meta.height || origHeight || 1600;
+    const orientation =
+      origWidth > 0 && origHeight > 0
+        ? origWidth > origHeight
+          ? 'landscape'
+          : 'portrait'
+        : width > height
+        ? 'landscape'
+        : 'portrait';
 
     return {
       status: generated ? 'generated' : 'cached',
       width,
       height,
+      orientation,
     };
   } catch (err) {
     if (!thumbExists && fs.existsSync(thumbPath)) fs.unlinkSync(thumbPath);
@@ -221,7 +241,7 @@ async function processAlbum(config) {
         download: downloadUrl,
         width: res.width,
         height: res.height,
-        orientation: res.width > res.height ? 'landscape' : 'portrait',
+        orientation: res.orientation || (res.width > res.height ? 'landscape' : 'portrait'),
       };
     });
 
@@ -355,7 +375,10 @@ async function processAlbum(config) {
     folder: folderUrl,
     ...(detectedLogo ? { logo: detectedLogo } : {}),
     ...(coverBlur ? { coverBlur } : {}),
+    ...(config.bookOrientationFilter ? { bookOrientationFilter: config.bookOrientationFilter } : {}),
     photoCount: photos.length,
+    landscapeCount,
+    portraitCount,
     coverPhotos,
   };
 

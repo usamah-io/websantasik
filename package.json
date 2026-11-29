@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "generate:albums": "node scripts/generate-albums.mjs",
+    "sync:orientations": "node scripts/detect-orientations.mjs",
     "predev": "node scripts/generate-albums.mjs",
     "dev": "next dev",
     "prebuild": "node scripts/generate-albums.mjs",

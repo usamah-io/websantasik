@@ -57,11 +57,15 @@ const MemoSheetImage = memo(function MemoSheetImage({
   src,
   alt,
   isFirst,
+  width,
+  height,
   spanHalf,
 }: {
   src: string;
   alt: string;
   isFirst: boolean;
+  width?: number;
+  height?: number;
   /** When set, renders seamless 50% left or right half of a full-bleed landscape photo (200% width, zero seam/repeat) */
   spanHalf?: 'left' | 'right';
 }) {
@@ -72,12 +76,14 @@ const MemoSheetImage = memo(function MemoSheetImage({
       <img
         src={src}
         alt={alt}
+        width={width || 1600}
+        height={height || 1067}
         loading="eager"
         decoding="async"
         fetchPriority={isFirst ? 'high' : 'low'}
         data-sheet-img="true"
         data-landscape-half={spanHalf}
-        className="absolute top-0 h-full object-cover select-none"
+        className="absolute top-0 h-full object-cover object-center select-none"
         style={{
           width: '200%',
           maxWidth: 'none',
@@ -91,15 +97,15 @@ const MemoSheetImage = memo(function MemoSheetImage({
     <Image
       src={src}
       alt={alt}
-      width={600}
-      height={800}
+      width={width || 1200}
+      height={height || 1600}
       unoptimized
       preload={isFirst}
       fetchPriority={isFirst ? 'high' : 'low'}
       loading="eager"
       decoding="async"
       data-sheet-img="true"
-      className="w-full h-full object-cover"
+      className="w-full h-full object-cover object-center"
     />
   );
 });
@@ -161,6 +167,8 @@ const MemoSpreadHalf = memo(function MemoSpreadHalf({
         <MemoSheetImage
           src={getOpenSrc(spread.landscapePhoto)}
           alt={spread.landscapePhoto.title}
+          width={spread.landscapePhoto.width}
+          height={spread.landscapePhoto.height}
           isFirst={isFirst}
           spanHalf={side}
         />
@@ -215,6 +223,8 @@ const MemoSpreadHalf = memo(function MemoSpreadHalf({
       <MemoSheetImage
         src={getOpenSrc(photo)}
         alt={photo.title}
+        width={photo.width}
+        height={photo.height}
         isFirst={isFirst}
       />
       <div
@@ -1226,6 +1236,8 @@ export function BookGalleryStage({
                 <MemoSheetImage
                   src={getOpenSrc(photo)}
                   alt={photo.title}
+                  width={photo.width}
+                  height={photo.height}
                   isFirst={sheetIdx === 0}
                 />
                 {/* Page curvature shading: narrow spine shadow on left + soft ridge sheen + right rim highlight */}

@@ -14,6 +14,8 @@ export interface AlbumConfig {
   coverPhotos?: string[];
   /** Opsional: regex filter nama file sumber agar file lain di folder yang sama tidak ikut masuk */
   includePattern?: string;
+  /** Opsional: batasi orientasi foto pada tampilan buku/coverflow (foto orientasi lain tetap ada di halaman /unduh) */
+  bookOrientationFilter?: 'landscape' | 'portrait';
 }
 
 export interface AlbumPhoto {
@@ -41,6 +43,9 @@ export interface AlbumSummary {
   logo?: string;
   coverBlur?: string;
   photoCount: number;
+  landscapeCount?: number;
+  portraitCount?: number;
+  bookOrientationFilter?: 'landscape' | 'portrait';
   coverPhotos: string[];
 }
 
@@ -77,6 +82,7 @@ export const ALBUM_CONFIGS: AlbumConfig[] = [
     judul: 'Sekolah Nusantara',
     tanggal: 'Oktober 2026',
     folder: '/images/foto-san26',
+    bookOrientationFilter: 'landscape',
     // logo: '/images/foto-san26/logo.png', // Otomatis terdeteksi jika ada file mengandung "logo" di folder
     // coverPhotos: ['20261031_090031.jpg', '20261031_090041.jpg', '20261031_091749.jpg'],
   },

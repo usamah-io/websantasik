@@ -13,6 +13,7 @@ import {
   FolderOpen,
   ArrowLeft,
   ChevronLeft,
+  Download,
 } from 'lucide-react';
 import { getThumbnailUrl } from '@/lib/imageUtils';
 import { buildBookSpreads, findSpreadIndexForPhoto } from '@/lib/bookSpreads';
@@ -39,16 +40,22 @@ export interface GalleryPhoto {
 
 interface HeroSlideshowProps {
   photos?: GalleryPhoto[];
+  albumSlug?: string;
   albumTitle?: string;
   albumLogo?: string;
   showBackButton?: boolean;
+  landscapeOnly?: boolean;
+  portraitDownloadCount?: number;
 }
 
 export function HeroSlideshow({
   photos = [],
+  albumSlug,
   albumTitle = 'SAN Chapter Tasikmalaya',
   albumLogo,
   showBackButton = true,
+  landscapeOnly = false,
+  portraitDownloadCount = 0,
 }: HeroSlideshowProps) {
   const router = useRouter();
   const shouldReduceMotion = useReducedMotion();
@@ -479,6 +486,16 @@ export function HeroSlideshow({
                   />
                 </div>
               </div>
+
+              {portraitDownloadCount > 0 && albumSlug && (
+                <Link
+                  href={`/unduh?album=${albumSlug}&bagian=potret`}
+                  className="mt-1 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full glass-pill text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                >
+                  <Download className="w-3 h-3 text-[var(--accent-text)] shrink-0" />
+                  <span>{portraitDownloadCount} Foto Potret di Unduh</span>
+                </Link>
+              )}
             </div>
           </div>
 
@@ -486,7 +503,7 @@ export function HeroSlideshow({
         </div>
       ) : (
         <div className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-4 pb-12 space-y-7">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <button
               type="button"
               onClick={gridHistory.closeWithHistory}
@@ -495,6 +512,16 @@ export function HeroSlideshow({
               <ArrowLeft className="w-4 h-4 text-[var(--accent-text)]" />
               <span>Tampilan Buku</span>
             </button>
+
+            {portraitDownloadCount > 0 && albumSlug && (
+              <Link
+                href={`/unduh?album=${albumSlug}&bagian=potret`}
+                className="min-h-[44px] px-4 rounded-full glass-pill inline-flex items-center gap-2 text-xs font-medium text-[var(--text-primary)]"
+              >
+                <Download className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
+                <span>Foto Potret ({portraitDownloadCount})</span>
+              </Link>
+            )}
           </div>
 
           {groupedItems.map(([kegiatanName, groupPhotos]) => (
@@ -518,13 +545,15 @@ export function HeroSlideshow({
                       setCurrentIndex(globalIndex);
                       setLightboxOpen(true);
                     }}
-                    className="relative aspect-[3/4] rounded-[16px] overflow-hidden border border-[var(--glass-border)] bg-[var(--blank-page-bg)] text-left cursor-pointer"
+                    className={`relative ${
+                      landscapeOnly ? 'aspect-[4/3]' : 'aspect-[3/4]'
+                    } rounded-[16px] overflow-hidden border border-[var(--glass-border)] bg-[var(--blank-page-bg)] text-left cursor-pointer`}
                   >
                     <Image
                       src={photo.thumbUrl || getThumbnailUrl(photo.imageUrl)}
                       alt={photo.title}
-                      width={300}
-                      height={400}
+                      width={landscapeOnly ? 400 : 300}
+                      height={landscapeOnly ? 300 : 400}
                       unoptimized
                       loading="lazy"
                       sizes="(max-width: 640px) 46vw, (max-width: 1024px) 30vw, 230px"
