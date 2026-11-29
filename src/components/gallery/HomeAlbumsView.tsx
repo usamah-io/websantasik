@@ -15,6 +15,7 @@ interface HomeAlbumsViewProps {
 export function HomeAlbumsView({ albums }: HomeAlbumsViewProps) {
   const { setWallpaperUrl } = useTheme();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -56,8 +57,13 @@ export function HomeAlbumsView({ albums }: HomeAlbumsViewProps) {
             <div className="flex items-center gap-[9px] shrink-0">
               <button
                 type="button"
-                onClick={() => setDrawerOpen(true)}
+                onClick={(e) => {
+                  setMenuAnchor(e.currentTarget);
+                  setDrawerOpen((prev) => !prev);
+                }}
                 aria-label="Buka menu"
+                aria-haspopup="menu"
+                aria-expanded={drawerOpen}
                 className="w-10 h-10 rounded-full glass-circle-btn flex items-center justify-center text-[var(--text-primary)] cursor-pointer"
               >
                 <Menu className="w-[18px] h-[18px]" />
@@ -110,8 +116,13 @@ export function HomeAlbumsView({ albums }: HomeAlbumsViewProps) {
           <div className="justify-self-end flex items-center gap-2.5 shrink-0">
             <button
               type="button"
-              onClick={() => setDrawerOpen(true)}
+              onClick={(e) => {
+                setMenuAnchor(e.currentTarget);
+                setDrawerOpen((prev) => !prev);
+              }}
               aria-label="Buka menu"
+              aria-haspopup="menu"
+              aria-expanded={drawerOpen}
               className="w-10 h-10 rounded-full glass-circle-btn flex items-center justify-center text-[var(--text-primary)] cursor-pointer"
             >
               <Menu className="w-[18px] h-[18px]" />
@@ -211,7 +222,7 @@ export function HomeAlbumsView({ albums }: HomeAlbumsViewProps) {
         </p>
       </footer>
 
-      <MenuDrawer isOpen={drawerOpen} onClose={() => setDrawerOpen(false)} />
+      <MenuDrawer isOpen={drawerOpen} onClose={() => setDrawerOpen(false)} anchorEl={menuAnchor} />
     </div>
   );
 }

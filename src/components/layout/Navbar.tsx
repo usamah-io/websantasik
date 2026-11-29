@@ -13,6 +13,7 @@ export function Navbar() {
   const router = useRouter();
   const { hasInternalHistory } = useTheme();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
 
   // Homepage (/), album pages (/album/[slug]), download (/unduh), and certificates (/sertifikat) render their own floating Super Clean Top Bar
   if (
@@ -62,8 +63,13 @@ export function Navbar() {
           <div className="justify-self-end flex items-center">
             <button
               type="button"
-              onClick={() => setDrawerOpen(true)}
+              onClick={(e) => {
+                setMenuAnchor(e.currentTarget);
+                setDrawerOpen((prev) => !prev);
+              }}
               aria-label="Buka menu navigasi"
+              aria-haspopup="menu"
+              aria-expanded={drawerOpen}
               className="w-10 h-10 rounded-full glass-circle-btn flex items-center justify-center text-[var(--text-primary)] cursor-pointer shrink-0"
             >
               <Menu className="w-[18px] h-[18px]" />
@@ -72,7 +78,7 @@ export function Navbar() {
         </div>
       </header>
 
-      <MenuDrawer isOpen={drawerOpen} onClose={() => setDrawerOpen(false)} />
+      <MenuDrawer isOpen={drawerOpen} onClose={() => setDrawerOpen(false)} anchorEl={menuAnchor} />
     </>
   );
 }

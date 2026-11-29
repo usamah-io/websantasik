@@ -54,6 +54,20 @@
   --danger-bg: rgba(244, 63, 94, 0.16);
   --danger-border: rgba(244, 63, 94, 0.36);
   --lightbox-bg: rgba(5, 8, 16, 0.94);
+  --popover-bg: rgba(20, 24, 40, 0.72);
+  --popover-bg-fallback: rgba(20, 24, 40, 0.96);
+  --popover-border: rgba(255, 255, 255, 0.10);
+  --popover-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+  --popover-text: rgba(248, 250, 252, 0.94);
+  --popover-text-muted: rgba(203, 213, 225, 0.72);
+  --popover-icon: rgba(248, 250, 252, 0.76);
+  --popover-item-hover: rgba(255, 255, 255, 0.08);
+  --popover-divider: rgba(255, 255, 255, 0.08);
+  --popover-seg-bg: rgba(255, 255, 255, 0.05);
+  --popover-seg-active: rgba(255, 255, 255, 0.14);
+  --popover-focus: rgba(255, 255, 255, 0.32);
+  --popover-danger-text: #fda4af;
+  --popover-danger-hover: rgba(244, 63, 94, 0.12);
   color-scheme: dark;
 }
 
@@ -111,6 +125,20 @@
   --danger-bg: rgba(244, 63, 94, 0.18);
   --danger-border: rgba(244, 63, 94, 0.4);
   --lightbox-bg: rgba(5, 8, 16, 0.94);
+  --popover-bg: rgba(20, 24, 40, 0.72);
+  --popover-bg-fallback: rgba(20, 24, 40, 0.96);
+  --popover-border: rgba(255, 255, 255, 0.10);
+  --popover-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+  --popover-text: rgba(248, 250, 252, 0.95);
+  --popover-text-muted: rgba(203, 213, 225, 0.74);
+  --popover-icon: rgba(248, 250, 252, 0.8);
+  --popover-item-hover: rgba(255, 255, 255, 0.08);
+  --popover-divider: rgba(255, 255, 255, 0.08);
+  --popover-seg-bg: rgba(255, 255, 255, 0.06);
+  --popover-seg-active: rgba(255, 255, 255, 0.15);
+  --popover-focus: rgba(255, 255, 255, 0.34);
+  --popover-danger-text: #fda4af;
+  --popover-danger-hover: rgba(244, 63, 94, 0.12);
   color-scheme: dark;
 }
 
@@ -168,6 +196,20 @@
   --danger-bg: rgba(225, 29, 72, 0.1);
   --danger-border: rgba(225, 29, 72, 0.34);
   --lightbox-bg: rgba(241, 245, 251, 0.97);
+  --popover-bg: rgba(255, 255, 255, 0.78);
+  --popover-bg-fallback: rgba(248, 250, 254, 0.97);
+  --popover-border: rgba(15, 23, 42, 0.10);
+  --popover-shadow: 0 12px 40px rgba(15, 23, 42, 0.14);
+  --popover-text: rgba(15, 23, 42, 0.92);
+  --popover-text-muted: rgba(51, 65, 85, 0.75);
+  --popover-icon: rgba(15, 23, 42, 0.72);
+  --popover-item-hover: rgba(15, 23, 42, 0.07);
+  --popover-divider: rgba(15, 23, 42, 0.08);
+  --popover-seg-bg: rgba(15, 23, 42, 0.05);
+  --popover-seg-active: rgba(255, 255, 255, 0.9);
+  --popover-focus: rgba(15, 23, 42, 0.28);
+  --popover-danger-text: #be123c;
+  --popover-danger-hover: rgba(225, 29, 72, 0.09);
   color-scheme: light;
 }
 
@@ -220,6 +262,85 @@ body {
 .glass-circle-btn:focus-visible {
   background-color: var(--circle-bg-hover);
   border-color: var(--circle-border-hover);
+}
+
+/* Floating Popover Menu (clean monochrome glass, Google AI Studio style) */
+.menu-popover-surface {
+  background-color: var(--popover-bg);
+  border: 1px solid var(--popover-border);
+  box-shadow: var(--popover-shadow);
+  -webkit-backdrop-filter: blur(10px) saturate(135%);
+  backdrop-filter: blur(10px) saturate(135%);
+  border-radius: 24px;
+  padding: 9px;
+  color: var(--popover-text);
+}
+
+@media (min-width: 768px) {
+  .menu-popover-surface {
+    -webkit-backdrop-filter: blur(16px) saturate(145%);
+    backdrop-filter: blur(16px) saturate(145%);
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .menu-popover-surface {
+    background-color: var(--popover-bg-fallback);
+  }
+}
+
+.menu-popover-panel {
+  opacity: 0;
+  transform: translateY(-4px) scale(0.96);
+  transition: opacity 120ms ease-out, transform 120ms ease-out;
+  will-change: transform, opacity;
+}
+
+.menu-popover-panel[data-state="open"] {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition: opacity 160ms ease-out, transform 160ms ease-out;
+}
+
+.menu-popover-item {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 14px;
+  color: var(--popover-text);
+  background-color: transparent;
+  transition: background-color 120ms ease;
+}
+
+.menu-popover-item:hover,
+.menu-popover-item:active,
+.menu-popover-item[data-active="true"] {
+  background-color: var(--popover-item-hover);
+}
+
+.menu-popover-danger {
+  color: var(--popover-danger-text);
+}
+
+.menu-popover-danger:hover,
+.menu-popover-danger:active {
+  background-color: var(--popover-danger-hover);
+}
+
+.menu-popover-surface button:focus-visible,
+.menu-popover-surface a:focus-visible {
+  outline: none;
+  background-color: var(--popover-item-hover);
+  box-shadow: inset 0 0 0 1.5px var(--popover-focus);
+}
+
+.menu-popover-surface .menu-popover-danger:focus-visible {
+  background-color: var(--popover-danger-hover);
+}
+
+.menu-popover-divider {
+  height: 1px;
+  margin: 6px 8px;
+  background-color: var(--popover-divider);
 }
 
 /* Full-screen mobile menu overlay (<768px) -> right side panel (>=768px) */
@@ -392,5 +513,11 @@ input:focus-visible {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  .menu-popover-panel,
+  .menu-popover-panel[data-state="open"] {
+    transition: none !important;
+    transform: none !important;
   }
 }

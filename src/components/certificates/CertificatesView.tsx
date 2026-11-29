@@ -61,6 +61,7 @@ export function CertificatesView({ certificates }: CertificatesViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRole, setSelectedRole] = useState<string>('all');
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [isSharing, setIsSharing] = useState(false);
@@ -287,8 +288,13 @@ export function CertificatesView({ certificates }: CertificatesViewProps) {
 
             <button
               type="button"
-              onClick={() => setDrawerOpen(true)}
+              onClick={(e) => {
+                setMenuAnchor(e.currentTarget);
+                setDrawerOpen((prev) => !prev);
+              }}
               aria-label="Buka menu"
+              aria-haspopup="menu"
+              aria-expanded={drawerOpen}
               className="w-10 h-10 rounded-full glass-circle-btn flex items-center justify-center text-[var(--icon-color)] cursor-pointer shrink-0"
             >
               <Menu className="w-[18px] h-[18px]" />
@@ -331,8 +337,13 @@ export function CertificatesView({ certificates }: CertificatesViewProps) {
           <div className="justify-self-end flex items-center">
             <button
               type="button"
-              onClick={() => setDrawerOpen(true)}
+              onClick={(e) => {
+                setMenuAnchor(e.currentTarget);
+                setDrawerOpen((prev) => !prev);
+              }}
               aria-label="Buka menu"
+              aria-haspopup="menu"
+              aria-expanded={drawerOpen}
               className="w-10 h-10 rounded-full glass-circle-btn flex items-center justify-center text-[var(--icon-color)] cursor-pointer shrink-0"
             >
               <Menu className="w-[18px] h-[18px]" />
@@ -534,7 +545,7 @@ export function CertificatesView({ certificates }: CertificatesViewProps) {
       </footer>
 
       {/* 4. MENU DRAWER */}
-      <MenuDrawer isOpen={drawerOpen} onClose={() => setDrawerOpen(false)} />
+      <MenuDrawer isOpen={drawerOpen} onClose={() => setDrawerOpen(false)} anchorEl={menuAnchor} />
 
       {/* Page-level Temporary Toast (when lightbox is closed) */}
       {toast && previewIndex === null && (

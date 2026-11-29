@@ -23,3 +23,20 @@ export function YoutubeIcon({ className = 'w-4 h-4' }: { className?: string }) {
     </svg>
   );
 }
+
+export function YoutubeOutlineIcon({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.85"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="2" y="5" width="20" height="14" rx="4" ry="4" />
+      <polygon points="10 9 15.5 12 10 15 10 9" />
+    </svg>
+  );
+}

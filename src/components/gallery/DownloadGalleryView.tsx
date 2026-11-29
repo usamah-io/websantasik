@@ -117,6 +117,7 @@ export function DownloadGalleryView({ albums, certificates = [] }: DownloadGalle
   const [certSearchQuery, setCertSearchQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState<number>(INITIAL_BATCH);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadingPhotoId, setDownloadingPhotoId] = useState<string | null>(null);
@@ -603,8 +604,13 @@ export function DownloadGalleryView({ albums, certificates = [] }: DownloadGalle
 
             <button
               type="button"
-              onClick={() => setDrawerOpen(true)}
+              onClick={(e) => {
+                setMenuAnchor(e.currentTarget);
+                setDrawerOpen((prev) => !prev);
+              }}
               aria-label="Buka menu"
+              aria-haspopup="menu"
+              aria-expanded={drawerOpen}
               className="w-10 h-10 rounded-full glass-circle-btn flex items-center justify-center text-[var(--icon-color)] cursor-pointer shrink-0"
             >
               <Menu className="w-[18px] h-[18px]" />
@@ -651,8 +657,13 @@ export function DownloadGalleryView({ albums, certificates = [] }: DownloadGalle
           <div className="justify-self-end flex items-center">
             <button
               type="button"
-              onClick={() => setDrawerOpen(true)}
+              onClick={(e) => {
+                setMenuAnchor(e.currentTarget);
+                setDrawerOpen((prev) => !prev);
+              }}
               aria-label="Buka menu"
+              aria-haspopup="menu"
+              aria-expanded={drawerOpen}
               className="w-10 h-10 rounded-full glass-circle-btn flex items-center justify-center text-[var(--icon-color)] cursor-pointer shrink-0"
             >
               <Menu className="w-[18px] h-[18px]" />
@@ -1047,7 +1058,7 @@ export function DownloadGalleryView({ albums, certificates = [] }: DownloadGalle
       </footer>
 
       {/* 4. MENU DRAWER */}
-      <MenuDrawer isOpen={drawerOpen} onClose={() => setDrawerOpen(false)} />
+      <MenuDrawer isOpen={drawerOpen} onClose={() => setDrawerOpen(false)} anchorEl={menuAnchor} />
 
       {/* Page-level Temporary Toast (when fullscreen preview is closed, e.g. ZIP complete or single-card error) */}
       {toast && previewIndex === null && (
