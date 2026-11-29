@@ -14,8 +14,13 @@ export function Navbar() {
   const { hasInternalHistory } = useTheme();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  // Homepage (/), album pages (/album/[slug]), and download page (/unduh) render their own floating Super Clean Top Bar
-  if (pathname === '/' || pathname?.startsWith('/album/') || pathname === '/unduh') {
+  // Homepage (/), album pages (/album/[slug]), download (/unduh), and certificates (/sertifikat) render their own floating Super Clean Top Bar
+  if (
+    pathname === '/' ||
+    pathname?.startsWith('/album/') ||
+    pathname === '/unduh' ||
+    pathname === '/sertifikat'
+  ) {
     return null;
   }
 

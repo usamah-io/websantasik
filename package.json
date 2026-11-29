@@ -4,10 +4,11 @@
   "private": true,
   "scripts": {
     "generate:albums": "node scripts/generate-albums.mjs",
+    "generate:certificates": "node scripts/generate-certificates.mjs",
     "sync:orientations": "node scripts/detect-orientations.mjs",
-    "predev": "node scripts/generate-albums.mjs",
+    "predev": "node scripts/generate-albums.mjs && node scripts/generate-certificates.mjs",
     "dev": "next dev",
-    "prebuild": "node scripts/generate-albums.mjs",
+    "prebuild": "node scripts/generate-albums.mjs && node scripts/generate-certificates.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint"

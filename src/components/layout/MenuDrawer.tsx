@@ -7,6 +7,7 @@ import {
   BookOpen,
   LayoutGrid,
   Download,
+  Award,
   FileText,
   Users,
   Info,
@@ -79,6 +80,7 @@ export function MenuDrawer({
     if (!isOpen) return;
     router.prefetch('/');
     router.prefetch('/unduh');
+    router.prefetch('/sertifikat');
     router.prefetch('/berita');
 
     if (cachedMenuSession !== undefined) {
@@ -166,6 +168,7 @@ export function MenuDrawer({
   const isHome = pathname === '/';
   const isAlbumPage = pathname?.startsWith('/album/');
   const isDownloadPage = pathname === '/unduh';
+  const isCertificatePage = pathname === '/sertifikat' || pathname?.startsWith('/sertifikat/');
 
   return (
     <>
@@ -278,7 +281,25 @@ export function MenuDrawer({
                   <span>Unduh Foto</span>
                 </button>
 
-                {/* 4. Berita */}
+                {/* 4. Sertifikat */}
+                <button
+                  type="button"
+                  onClick={() => navigateFromMenu('/sertifikat')}
+                  className={`w-full min-h-[56px] px-4 rounded-2xl flex items-center gap-4 text-[19px] md:text-[16px] font-medium text-left cursor-pointer transition-colors ${
+                    isCertificatePage
+                      ? 'glass-pill-active'
+                      : 'text-[var(--text-primary)] hover:bg-[var(--pill-bg-hover)]'
+                  }`}
+                >
+                  <Award
+                    className={`w-5 h-5 shrink-0 ${
+                      isCertificatePage ? 'text-[var(--accent-text)]' : 'text-[var(--text-muted)]'
+                    }`}
+                  />
+                  <span>Sertifikat</span>
+                </button>
+
+                {/* 5. Berita */}
                 <button
                   type="button"
                   onClick={() => navigateFromMenu('/berita')}

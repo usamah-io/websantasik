@@ -2,17 +2,21 @@
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  Award,
   ChevronLeft,
   ChevronRight,
   Download,
   FolderDown,
+  Search,
   Share2,
   Loader2,
   Menu,
   X,
 } from 'lucide-react';
+import type { CertificateItem } from '@/data/certificates';
 import { SanLogo } from '@/components/ui/SanLogo';
 import { MenuDrawer } from '@/components/layout/MenuDrawer';
 import { useTheme } from '@/components/theme/ThemeProvider';
@@ -26,6 +30,8 @@ export interface DownloadPhotoItem {
   blur: string;
   download: string;
   fileName: string;
+  customDownloadFileName?: string;
+  subtitle?: string;
   width: number;
   height: number;
   orientation: 'landscape' | 'portrait';
@@ -48,6 +54,7 @@ export interface DownloadAlbumGroup {
 
 interface DownloadGalleryViewProps {
   albums: DownloadAlbumGroup[];
+  certificates?: CertificateItem[];
 }
 
 interface ToastState {
@@ -70,6 +77,9 @@ function getFileExtension(url: string): string {
 }
 
 function buildCleanFileName(photo: DownloadPhotoItem, urlOverride?: string): string {
+  if (photo.customDownloadFileName) {
+    return photo.customDownloadFileName;
+  }
   const num = String(photo.photoNumber).padStart(2, '0');
   const ext = getFileExtension(urlOverride || photo.download);
   return `san-tasikmalaya-${photo.albumSlug}-${num}${ext}`;
@@ -98,12 +108,13 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
   }
 }
 
-export function DownloadGalleryView({ albums }: DownloadGalleryViewProps) {
+export function DownloadGalleryView({ albums, certificates = [] }: DownloadGalleryViewProps) {
   const router = useRouter();
   const { setWallpaperUrl, hasInternalHistory } = useTheme();
 
   const [selectedSlug, setSelectedSlug] = useState<string>(albums[0]?.slug || 'all');
   const [orientationFilter, setOrientationFilter] = useState<'portrait' | 'landscape' | 'all'>('portrait');
+  const [certSearchQuery, setCertSearchQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState<number>(INITIAL_BATCH);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
@@ -134,7 +145,12 @@ export function DownloadGalleryView({ albums }: DownloadGalleryViewProps) {
     const albumParam = params.get('album');
     const bagianParam = params.get('bagian');
 
-    if (albumParam && (albumParam === 'all' || albums.some((a) => a.slug === albumParam))) {
+    if (
+      albumParam &&
+      (albumParam === 'all' ||
+        albumParam === 'sertifikat' ||
+        albums.some((a) => a.slug === albumParam))
+    ) {
       setSelectedSlug(albumParam);
       setVisibleCount(INITIAL_BATCH);
     }
@@ -156,8 +172,47 @@ export function DownloadGalleryView({ albums }: DownloadGalleryViewProps) {
 
   const allPhotos = useMemo(() => albums.flatMap((a) => a.photos), [albums]);
 
+  const isCertificateTab = selectedSlug === 'sertifikat';
+
+  const filteredCertificates = useMemo(() => {
+    const q = certSearchQuery.trim().toLowerCase();
+    if (!q) return certificates;
+    return certificates.filter(
+      (c) =>
+        c.namaPenerima.toLowerCase().includes(q) ||
+        c.peran.toLowerCase().includes(q) ||
+        c.kegiatan.toLowerCase().includes(q) ||
+        c.tanggal.toLowerCase().includes(q)
+    );
+  }, [certificates, certSearchQuery]);
+
+  const certificatePhotoItems = useMemo<DownloadPhotoItem[]>(
+    () =>
+      filteredCertificates.map((c, idx) => ({
+        id: c.id,
+        title: c.namaPenerima,
+        subtitle: `${c.peran} • ${c.kegiatan} (${c.tanggal})`,
+        thumb: c.thumb,
+        medium: c.src,
+        blur: c.blur,
+        download: c.download,
+        fileName: c.fileName,
+        customDownloadFileName: c.downloadFileName,
+        width: c.width,
+        height: c.height,
+        orientation: 'landscape',
+        albumSlug: 'sertifikat',
+        albumTitle: c.namaPenerima,
+        photoNumber: idx + 1,
+      })),
+    [filteredCertificates]
+  );
+
   const selectedAlbum = useMemo(
-    () => (selectedSlug === 'all' ? null : albums.find((a) => a.slug === selectedSlug) || null),
+    () =>
+      selectedSlug === 'all' || selectedSlug === 'sertifikat'
+        ? null
+        : albums.find((a) => a.slug === selectedSlug) || null,
     [albums, selectedSlug]
   );
 
@@ -185,6 +240,7 @@ export function DownloadGalleryView({ albums }: DownloadGalleryViewProps) {
   );
 
   const activePhotos = useMemo(() => {
+    if (isCertificateTab) return certificatePhotoItems;
     if (selectedSlug === 'all') return allPhotos;
     if (!selectedAlbum) return [];
     if (hasPortraitSection) {
@@ -193,6 +249,8 @@ export function DownloadGalleryView({ albums }: DownloadGalleryViewProps) {
     }
     return selectedAlbum.photos;
   }, [
+    isCertificateTab,
+    certificatePhotoItems,
     selectedSlug,
     allPhotos,
     selectedAlbum,
@@ -442,9 +500,14 @@ export function DownloadGalleryView({ albums }: DownloadGalleryViewProps) {
     if (!previewPhoto || isSharing) return;
     setIsSharing(true);
 
-    const shareUrl = `${window.location.origin}/album/${previewPhoto.albumSlug}`;
-    const shareTitle = previewPhoto.albumTitle;
-    const shareText = 'Foto dari SAN Chapter Tasikmalaya';
+    const isCert = previewPhoto.albumSlug === 'sertifikat';
+    const shareUrl = isCert
+      ? `${window.location.origin}/sertifikat`
+      : `${window.location.origin}/album/${previewPhoto.albumSlug}`;
+    const shareTitle = isCert ? `Sertifikat ${previewPhoto.title}` : previewPhoto.albumTitle;
+    const shareText = isCert
+      ? `Sertifikat dari SAN Chapter Tasikmalaya`
+      : 'Foto dari SAN Chapter Tasikmalaya';
 
     try {
       if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
@@ -550,10 +613,12 @@ export function DownloadGalleryView({ albums }: DownloadGalleryViewProps) {
 
           <div className="w-full text-center mt-1.5 px-1">
             <h1 className="font-semibold text-[16px] leading-snug text-[var(--text-primary)] whitespace-nowrap truncate tracking-tight">
-              Unduh Foto
+              {isCertificateTab ? 'Unduh Sertifikat' : 'Unduh Foto'}
             </h1>
             <p className="text-[11px] leading-tight text-[var(--text-muted)] font-medium mt-0.5">
-              {activePhotos.length} Foto Tersedia
+              {isCertificateTab
+                ? `${filteredCertificates.length} Sertifikat Tersedia`
+                : `${activePhotos.length} Foto Tersedia`}
             </p>
           </div>
         </div>
@@ -574,10 +639,12 @@ export function DownloadGalleryView({ albums }: DownloadGalleryViewProps) {
 
           <div className="justify-self-center w-full min-w-0 text-center">
             <h1 className="font-semibold text-sm md:text-base leading-tight text-[var(--text-primary)] whitespace-nowrap truncate tracking-tight">
-              Unduh Foto
+              {isCertificateTab ? 'Unduh Sertifikat' : 'Unduh Foto'}
             </h1>
             <p className="text-[11px] md:text-xs leading-tight text-[var(--text-muted)] font-medium mt-0.5">
-              {activePhotos.length} Foto Tersedia
+              {isCertificateTab
+                ? `${filteredCertificates.length} Sertifikat Tersedia`
+                : `${activePhotos.length} Foto Tersedia`}
             </p>
           </div>
 
@@ -621,6 +688,22 @@ export function DownloadGalleryView({ albums }: DownloadGalleryViewProps) {
             );
           })}
 
+          {certificates.length > 0 && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isCertificateTab}
+              onClick={() => handleSelectAlbum('sertifikat')}
+              className={`shrink-0 min-h-[42px] px-4 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
+                isCertificateTab ? 'glass-pill-active font-semibold' : 'glass-pill'
+              }`}
+            >
+              <Award className="w-3.5 h-3.5 shrink-0" />
+              <span>Sertifikat</span>{' '}
+              <span className="opacity-75 text-[11px]">({certificates.length})</span>
+            </button>
+          )}
+
           <button
             type="button"
             role="tab"
@@ -633,6 +716,124 @@ export function DownloadGalleryView({ albums }: DownloadGalleryViewProps) {
             Semua <span className="opacity-75 text-[11px]">({allPhotos.length})</span>
           </button>
         </div>
+
+        {/* Bagian Sertifikat di Halaman Unduh (dengan nama penerima & pencarian cepat) */}
+        {isCertificateTab && (
+          <div className="space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="glass-panel rounded-full px-4 py-2.5 flex items-center gap-2.5 w-full sm:max-w-md">
+                <Search className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+                <input
+                  type="search"
+                  value={certSearchQuery}
+                  onChange={(e) => {
+                    setCertSearchQuery(e.target.value);
+                    setPreviewIndex(null);
+                  }}
+                  placeholder="Cari nama penerima sertifikat..."
+                  aria-label="Cari nama penerima sertifikat"
+                  className="w-full bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
+                />
+                {certSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCertSearchQuery('');
+                      setPreviewIndex(null);
+                    }}
+                    aria-label="Bersihkan pencarian sertifikat"
+                    className="text-[var(--text-muted)] hover:text-[var(--text-primary)] p-0.5 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+
+              <Link
+                href="/sertifikat"
+                className="shrink-0 min-h-[42px] px-4 rounded-full glass-pill text-xs font-semibold text-[var(--text-primary)] inline-flex items-center justify-center gap-1.5"
+              >
+                <Award className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
+                <span>Buka Halaman Sertifikat</span>
+              </Link>
+            </div>
+
+            {filteredCertificates.length === 0 ? (
+              <div className="glass-panel rounded-2xl p-8 text-center space-y-2.5">
+                <p className="text-sm font-semibold text-[var(--text-primary)]">
+                  Nama penerima tidak ditemukan
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setCertSearchQuery('')}
+                  className="min-h-[40px] px-4 rounded-full glass-pill text-xs font-medium text-[var(--text-primary)] cursor-pointer"
+                >
+                  Tampilkan Semua Sertifikat
+                </button>
+              </div>
+            ) : (
+              <div
+                aria-label="Daftar sertifikat untuk diunduh"
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
+              >
+                {certificatePhotoItems.map((item, idx) => {
+                  const cert = filteredCertificates[idx];
+                  const isCardDownloading = downloadingPhotoId === item.id;
+                  return (
+                    <article
+                      key={item.id}
+                      className="group glass-panel rounded-[18px] overflow-hidden flex flex-col"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setPreviewIndex(idx)}
+                        aria-label={`Pratinjau sertifikat ${item.title}`}
+                        className="relative w-full aspect-[2000/1414] overflow-hidden bg-[var(--blank-page-bg)] cursor-pointer focus-visible:outline-none"
+                      >
+                        <Image
+                          src={item.thumb}
+                          alt={`Sertifikat ${item.title}`}
+                          width={cert.thumbWidth}
+                          height={cert.thumbHeight}
+                          unoptimized
+                          loading={idx < 3 ? 'eager' : 'lazy'}
+                          decoding="async"
+                          className="w-full h-full object-cover transition-transform duration-200 ease-out group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+                        />
+                      </button>
+
+                      <div className="px-3.5 py-3 flex items-center justify-between gap-3 border-t border-[var(--divider)]">
+                        <div className="min-w-0">
+                          <h2 className="text-sm font-semibold text-[var(--text-primary)] truncate">
+                            {cert.namaPenerima}
+                          </h2>
+                          <p className="text-[11px] text-[var(--text-muted)] truncate">
+                            {cert.peran} &bull; {cert.kegiatan}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => void triggerPhotoDownload(item, 'card')}
+                          disabled={Boolean(downloadingPhotoId)}
+                          aria-label={`Unduh sertifikat ${cert.namaPenerima}`}
+                          className="min-h-[38px] px-3.5 rounded-full bg-orange-500 hover:bg-orange-400 text-slate-950 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-65 shrink-0"
+                        >
+                          {isCardDownloading ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none shrink-0" />
+                          ) : (
+                            <Download className="w-3.5 h-3.5 shrink-0" />
+                          )}
+                          <span>{isCardDownloading ? '...' : 'Unduh'}</span>
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Sub-filter khusus Sekolah Nusantara: Foto Potret (tersedia khusus di unduh) / Foto Landscape / Semua */}
         {hasPortraitSection && selectedAlbum && (
@@ -736,7 +937,7 @@ export function DownloadGalleryView({ albums }: DownloadGalleryViewProps) {
         )}
 
         {/* Portrait Download Grid (Sekolah Nusantara -> Foto Potret: portrait thumbnail + direct Unduh button per foto) */}
-        {isPortraitSectionActive ? (
+        {isCertificateTab ? null : isPortraitSectionActive ? (
           <div
             aria-label="Daftar foto potret Sekolah Nusantara"
             className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4"
@@ -823,7 +1024,7 @@ export function DownloadGalleryView({ albums }: DownloadGalleryViewProps) {
         )}
 
         {/* Load More Sentinel + Manual Fallback Button */}
-        {hasMore && (
+        {!isCertificateTab && hasMore && (
           <div ref={loadMoreSentinelRef} className="pt-3 flex justify-center">
             <button
               type="button"
@@ -888,8 +1089,11 @@ export function DownloadGalleryView({ albums }: DownloadGalleryViewProps) {
               <p className="text-sm font-semibold text-[var(--text-primary)] truncate">
                 {previewPhoto.albumTitle}
               </p>
-              <p className="text-xs font-mono text-[var(--text-muted)]">
-                {formatCounter(previewIndex + 1)} / {formatCounter(activePhotos.length)}
+              <p className="text-xs text-[var(--text-muted)] truncate">
+                {previewPhoto.subtitle ? `${previewPhoto.subtitle} • ` : ''}
+                <span className="font-mono">
+                  {formatCounter(previewIndex + 1)} / {formatCounter(activePhotos.length)}
+                </span>
               </p>
             </div>
 

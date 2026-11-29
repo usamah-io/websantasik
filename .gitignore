@@ -52,3 +52,6 @@ next-env.d.ts
 # Ignore accidental ad-hoc screenshots placed in /public/images
 /public/images/Screenshot*
 /public/images/screenshot*
+
+# Local raw backup folder of certificates (canonical renamed originals + WebP live in /public/images/sertifikat/)
+/public/images/sertif/

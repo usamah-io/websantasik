@@ -1,14 +1,17 @@
 import type { Metadata } from 'next';
 import { getAlbumsIndex, getAlbumBySlug } from '@/data/albums';
+import { getCertificates } from '@/data/certificates';
 import { DownloadGalleryView, type DownloadAlbumGroup } from '@/components/gallery/DownloadGalleryView';
 
 export const metadata: Metadata = {
-  title: 'Unduh Foto | SAN Chapter Tasikmalaya',
-  description: 'Cari dan unduh dokumentasi foto resolusi penuh Senyum Anak Nusantara Chapter Tasikmalaya.',
+  title: 'Unduh Foto & Sertifikat | SAN Chapter Tasikmalaya',
+  description:
+    'Cari dan unduh dokumentasi foto resolusi penuh serta sertifikat volunteer Senyum Anak Nusantara Chapter Tasikmalaya.',
 };
 
 export default function UnduhFotoPage() {
   const summaries = getAlbumsIndex();
+  const certificates = getCertificates();
 
   const albums: DownloadAlbumGroup[] = summaries.map((summary) => {
     const full = getAlbumBySlug(summary.slug);
@@ -43,5 +46,5 @@ export default function UnduhFotoPage() {
     };
   });
 
-  return <DownloadGalleryView albums={albums} />;
+  return <DownloadGalleryView albums={albums} certificates={certificates} />;
 }
