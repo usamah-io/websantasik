@@ -2,8 +2,17 @@ import Image from 'next/image';
 import Link from 'next/link';
 import type { AlbumSummary } from '@/data/albums';
 
+export interface FolderCardItem extends AlbumSummary {
+  /** Custom destination route (defaults to `/album/${slug}`) */
+  href?: string;
+  /** Custom count label (defaults to `${photoCount} Foto`) */
+  countLabel?: string;
+  /** Tune peeking thumbnail crop for landscape certificates */
+  isCertificate?: boolean;
+}
+
 interface AlbumFolderCardProps {
-  album: AlbumSummary;
+  album: FolderCardItem;
   priority?: boolean;
 }
 
@@ -14,10 +23,16 @@ export function AlbumFolderCard({ album, priority = false }: AlbumFolderCardProp
     album.coverPhotos[2] || album.coverPhotos[0],
   ];
 
+  const targetHref = album.href || `/album/${album.slug}`;
+  const countText = album.countLabel || `${album.photoCount} Foto`;
+  const coverObjectClass = album.isCertificate
+    ? 'w-full h-full object-cover object-[50%_18%]'
+    : 'w-full h-full object-cover object-[50%_72%]';
+
   return (
     <Link
-      href={`/album/${album.slug}`}
-      aria-label={`Buka album ${album.judul}, ${album.photoCount} foto`}
+      href={targetHref}
+      aria-label={`Buka ${album.judul}, ${countText}`}
       className="group relative block w-full max-w-[320px] sm:max-w-[340px] mx-auto pt-4 pb-2 focus-visible:outline-none"
     >
       {/* Interactive container: only subtle 5px upward lift on hover/press, respects prefers-reduced-motion */}
@@ -63,7 +78,7 @@ export function AlbumFolderCard({ album, priority = false }: AlbumFolderCardProp
                 unoptimized
                 loading={priority ? 'eager' : 'lazy'}
                 decoding="async"
-                className="w-full h-full object-cover object-[50%_72%]"
+                className={coverObjectClass}
               />
             </div>
           )}
@@ -79,7 +94,7 @@ export function AlbumFolderCard({ album, priority = false }: AlbumFolderCardProp
                 unoptimized
                 loading={priority ? 'eager' : 'lazy'}
                 decoding="async"
-                className="w-full h-full object-cover object-[50%_72%]"
+                className={coverObjectClass}
               />
             </div>
           )}
@@ -89,7 +104,7 @@ export function AlbumFolderCard({ album, priority = false }: AlbumFolderCardProp
             <div className="absolute left-1/2 -translate-x-1/2 top-[3%] w-[49%] aspect-[4/5] z-10 rounded-[14px] overflow-hidden bg-slate-900 shadow-[0_12px_28px_rgba(0,0,0,0.4)] border border-white/25">
               <Image
                 src={centerCover}
-                alt={`Sampul album ${album.judul}`}
+                alt={`Sampul ${album.judul}`}
                 width={300}
                 height={375}
                 unoptimized
@@ -97,7 +112,7 @@ export function AlbumFolderCard({ album, priority = false }: AlbumFolderCardProp
                 fetchPriority={priority ? 'high' : undefined}
                 loading={priority ? 'eager' : 'lazy'}
                 decoding="async"
-                className="w-full h-full object-cover object-[50%_72%]"
+                className={coverObjectClass}
               />
             </div>
           )}
@@ -116,7 +131,7 @@ export function AlbumFolderCard({ album, priority = false }: AlbumFolderCardProp
               className="text-xs font-medium mt-1 truncate"
               style={{ color: 'var(--folder-text-sub)' }}
             >
-              {album.photoCount} Foto &bull; {album.tanggal}
+              {countText} &bull; {album.tanggal}
             </p>
           </div>
 

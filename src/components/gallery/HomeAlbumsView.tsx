@@ -2,15 +2,14 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { Menu, Search, X } from 'lucide-react';
-import type { AlbumSummary } from '@/data/albums';
-import { AlbumFolderCard } from './AlbumFolderCard';
+import { AlbumFolderCard, type FolderCardItem } from './AlbumFolderCard';
 import { MenuDrawer } from '@/components/layout/MenuDrawer';
 import { SanLogo } from '@/components/ui/SanLogo';
 import { useTheme } from '@/components/theme/ThemeProvider';
 import { useOverlayHistory } from '@/lib/useOverlayHistory';
 
 interface HomeAlbumsViewProps {
-  albums: AlbumSummary[];
+  albums: FolderCardItem[];
 }
 
 export function HomeAlbumsView({ albums }: HomeAlbumsViewProps) {
@@ -88,7 +87,7 @@ export function HomeAlbumsView({ albums }: HomeAlbumsViewProps) {
               SAN Chapter Tasikmalaya
             </h1>
             <p className="text-[11px] leading-tight text-[var(--text-muted)] font-medium mt-0.5">
-              Pilih Album &bull; {albums.length} Album
+              Pilih Album &bull; {albums.length} Folder
             </p>
           </div>
         </div>
@@ -104,7 +103,7 @@ export function HomeAlbumsView({ albums }: HomeAlbumsViewProps) {
               SAN Chapter Tasikmalaya
             </h1>
             <p className="text-[11px] sm:text-xs text-[var(--text-muted)] font-medium mt-0.5">
-              Pilih Album &bull; {albums.length} Album
+              Pilih Album &bull; {albums.length} Folder
             </p>
           </div>
 
@@ -173,28 +172,33 @@ export function HomeAlbumsView({ albums }: HomeAlbumsViewProps) {
         )}
       </header>
 
-      {/* CENTER: FROSTED-GLASS FOLDER GRID (2 columns desktop/tablet, 1 column mobile, generous whitespace) */}
+      {/* CENTER: FROSTED-GLASS FOLDER GRID (3 centered inline on desktop, 2+1 centered on tablet, stacked on mobile, zero overflow) */}
       <section
-        aria-label="Daftar Album Foto"
-        className="flex-1 flex items-center justify-center px-6 sm:px-10 py-8 sm:py-12"
+        aria-label="Daftar Folder Album dan Sertifikat"
+        className="flex-1 flex items-center justify-center px-5 sm:px-8 lg:px-10 py-8 sm:py-12"
       >
         {filteredAlbums.length === 0 ? (
           <div className="text-center space-y-3">
             <p className="text-sm font-medium text-[var(--text-primary)]">
-              Album tidak ditemukan
+              Folder tidak ditemukan
             </p>
             <button
               type="button"
               onClick={() => setSearchQuery('')}
               className="min-h-[44px] px-5 py-2 rounded-full glass-circle-btn text-xs font-medium text-[var(--text-primary)] cursor-pointer"
             >
-              Tampilkan Semua Album
+              Tampilkan Semua Folder
             </button>
           </div>
         ) : (
-          <div className="w-full max-w-[740px] mx-auto grid grid-cols-1 md:grid-cols-2 gap-10 md:gap-12 items-center">
+          <div className="w-full max-w-[1080px] mx-auto flex flex-wrap items-center justify-center gap-8 sm:gap-9 lg:gap-10">
             {filteredAlbums.map((album, idx) => (
-              <AlbumFolderCard key={album.slug} album={album} priority={idx === 0} />
+              <div
+                key={album.slug}
+                className="w-full max-w-[320px] sm:w-[calc(50%-18px)] sm:max-w-[330px] lg:w-[calc(33.333%-27px)] lg:max-w-[336px] min-w-0"
+              >
+                <AlbumFolderCard album={album} priority={idx === 0} />
+              </div>
             ))}
           </div>
         )}
